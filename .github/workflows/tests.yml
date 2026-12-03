@@ -19,7 +19,7 @@ jobs:
           - qgis/qgis:3.44
           - qgis/qgis:4.2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Run tests inside QGIS
         # Same script as `pixi run test-docker-qgis3` / `test-docker-qgis4`
