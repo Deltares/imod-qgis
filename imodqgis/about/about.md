@@ -6,10 +6,10 @@ The iMOD QGIS plugin provides ways to visualize 4D unstructured subsurface data 
 Primary components are:
 
 * An IPF reader to read .IPF files into Qgis, which is a Deltares point format that supports assocciated depth or time data.
-* Connecting to the iMOD 3D viewer
 * Timeseries visualization
 * Cross-section visualization
-* Connecting to the NHI data portal, which provides subsurface data for the Netherlands
+* Connecting to the [NHI data portal](https://qgis.nhi.fourdigits.nl/projects/NHI/),
+  hosted by Four Digits, which provides subsurface data for the Netherlands
 
 ## Data Requirements
 3D data needs to be provided as an unstructured file readable by MDAL, 
@@ -34,16 +34,12 @@ The IPF file is a Deltares point format that supports assocciated depth or
 time data.
 
 ## Dependencies 
-To do 3D viewing, the iMOD 3D Viewer is required,
-[for which downloading and installing instructions can be found here](https://deltares.github.io/iMOD-Documentation/viewer_install.html).
-
 This plugin uses:
 
 * [PyQtGraph 12.2](https://www.pyqtgraph.org/) for graph visualization
-* [declxml](https://declxml.readthedocs.io/en/latest/) to create xml files
 * [pandas](https://pandas.pydata.org/) to read and process csv files
 
-PyQtGraph and declxml are pure python packages distributed with the plugin,
+PyQtGraph is a pure python package distributed with the plugin,
 pandas comes with the QGIS installation 
 
 NOTE: If you installed QGIS with OSGeo4W, make sure pandas is installed as an extra dependency.
