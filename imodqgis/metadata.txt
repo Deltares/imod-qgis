@@ -7,7 +7,7 @@ version=0.6.0
 author=Deltares
 email=imod.support@deltares.nl
 
-about=  This plugin aids exploring 4D geospatial data and links to the iMOD 3D viewer.
+about=  This plugin aids exploring 4D geospatial data.
         It is part of a larger software suite, named "iMOD Suite" (see homepage). 
         Mesh data can be used to store data with a time, z, y, and x dimension. 
         Currently the z-dimension is only scarcely supported by MDAL. 
@@ -34,6 +34,10 @@ hasProcessingProvider=no
 changelog=      <p>0.6.0 - Usability improvements
                 - Added support for QGIS 4 (Qt6). The plugin now runs on both
                   QGIS 3.28+ (Qt5) and QGIS 4 (Qt6).
+                - Removed the 3D Viewer widget, as it no longer works on
+                  Windows 11. The declxml dependency was removed with it.
+                - NHI: Migrated to the QGIS Server hosted by Four Digits.
+                  Updated service discovery and replaced outdated cached metadata.
                 - Timeseries: Selecting a a layer in the listing box will now
                   also select it in the QGIS Layers panel, irregardless of type.
                   Before this only worked for vectors.
@@ -112,4 +116,3 @@ Category of the plugin: Raster, Vector, Database or Web
 
 # If the plugin can run on QGIS Server.
 server=False
-

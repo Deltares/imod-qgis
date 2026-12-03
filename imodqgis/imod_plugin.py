@@ -22,11 +22,9 @@ class ImodPlugin:
     def __init__(self, iface):
         # Save reference to the QGIS interface
         self.iface = iface
-        self.viewer_widget = None
         self.timeseries_widget = None
         self.cross_section_widget = None
         self.action_timeseries = None
-        self.action_viewer = None
         self.action_cross_section = None
         self.netcdf_manager = None
         self.plugin_dir = Path(__file__).parent
@@ -55,9 +53,6 @@ class ImodPlugin:
         )
         self.action_idf_dialog = self.add_action(
             "idf-conversion.svg", "Open IDF", self.idf_dialog, True
-        )
-        self.action_viewer = self.add_action(
-            "3d-viewer.svg", "3D Viewer", self.toggle_viewer, True
         )
         self.action_timeseries = self.add_action(
             "time-series.svg", "Time Series", self.toggle_timeseries, True
@@ -113,16 +108,6 @@ class ImodPlugin:
     # This will break the docking behavior. To avoid this, currently toggling
     # simply fully reinitializes the widget.
 
-    def toggle_viewer(self):
-        from imodqgis.viewer import ImodViewerWidget
-
-        canvas = self.iface.mapCanvas()
-        self.viewer_widget = QgsDockWidget("iMOD 3D Viewer")
-        self.viewer_widget.setObjectName("ImodViewerDock")
-        self.iface.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.viewer_widget)
-        widget = ImodViewerWidget(canvas, parent=self.viewer_widget)
-        self.viewer_widget.setWidget(widget)
-
     def toggle_timeseries(self):
         from imodqgis.timeseries import ImodTimeSeriesWidget
 
@@ -154,7 +139,7 @@ class ImodPlugin:
         """
         Import all submodules, required for test bench
         """
-        from imodqgis import cross_section, ipf, nhi_data, timeseries, utils, viewer, widgets  # noqa
+        from imodqgis import cross_section, ipf, nhi_data, timeseries, utils, widgets  # noqa
 
     def unload(self):
         del self.toolbar
