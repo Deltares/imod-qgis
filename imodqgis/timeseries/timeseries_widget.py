@@ -612,7 +612,6 @@ class ImodTimeSeriesWidget(QWidget):
             df = pd.read_csv(
                 path,
                 parse_dates=[datetime_column],
-                infer_datetime_format=True,
                 index_col=id_column,
             )
 

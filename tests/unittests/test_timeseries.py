@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from qgis.PyQt.QtGui import QColor, QPainter, QPicture
-from qgis.core import QgsMeshLayer, QgsPointXY, QgsProject
+from qgis.core import QgsFeature, QgsMeshLayer, QgsPointXY, QgsProject, QgsVectorLayer
 from qgis.testing import unittest
 from qgis.utils import plugins
 
@@ -37,6 +37,42 @@ class MockPointPicker:
 
     def set_geometries(self, points):
         self.geometries = points
+
+
+def test_sync_table_data_reads_selected_timeseries():
+    plugin = plugins["imodqgis"]
+    plugin.toggle_timeseries()
+    widget = plugin.timeseries_widget.widget()
+    widget.clear()
+
+    layer = QgsVectorLayer(
+        "None?field=station:string&field=observed:string&field=value:double",
+        "observations",
+        "memory",
+    )
+    layer.temporalProperties().setStartField("observed")
+    features = []
+    for attributes in [
+        ["A", "2024-01-01", 1.5],
+        ["A", "2024-01-02", 2.5],
+        ["B", "2024-01-01", 3.5],
+    ]:
+        feature = QgsFeature(layer.fields())
+        feature.setAttributes(attributes)
+        features.append(feature)
+    added, features = layer.dataProvider().addFeatures(features)
+    assert added
+    layer.selectByIds([features[0].id()])
+    widget.id_selection_box.clear()
+    widget.id_selection_box.addItem("station")
+
+    widget.sync_table_data(layer)
+
+    assert set(widget.dataframes) == {"A"}
+    result = widget.dataframes["A"]
+    assert list(result["value"]) == [1.5, 2.5]
+    assert list(result.index) == [pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-02")]
+    assert result.index.name == "observed"
 
 
 class TestTimeseriesMesh(unittest.TestCase):
