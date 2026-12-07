@@ -19,7 +19,9 @@ jobs:
   package:
     # The type of runner that the job will run on
     runs-on: ubuntu-latest
-  
+    permissions:
+      contents: write
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v7
@@ -49,5 +51,9 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/')
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.ref_name }}
       run: |
-        gh release upload ${{ github.ref_name }} imodqgis_${{ github.ref_name }}.zip --clobber
+        if ! gh release view "$TAG" > /dev/null 2>&1; then
+          gh release create "$TAG" --title "$TAG" --generate-notes
+        fi
+        gh release upload "$TAG" "imodqgis_${TAG}.zip" --clobber
