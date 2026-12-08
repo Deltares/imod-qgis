@@ -5,7 +5,7 @@ import json
 import urllib.request
 from typing import Dict, List
 from urllib.parse import urlencode
-from xml.etree import cElementTree as ElementTree
+from xml.etree.ElementTree import XML, Element
 
 from imodqgis.utils.pathing import get_configdir
 
@@ -26,13 +26,20 @@ NAMESPACES = {
 }
 
 
-def _get_capabilities(url: str, service: str, version: str) -> ElementTree.Element:
+def _get_capabilities(url: str, service: str, version: str) -> Element:
     query = urlencode(
         {"service": service.upper(), "version": version, "request": "GetCapabilities"}
     )
     separator = "&" if "?" in url else "?"
+    if not url.startswith("https"):
+        raise ValueError(f"URL must start with https: {url}")
     with urllib.request.urlopen(f"{url}{separator}{query}", timeout=30) as response:
-        root = ElementTree.XML(response.read())
+        content = response.read()
+    # GetCapabilities responses never contain a DTD; rejecting it prevents
+    # entity-expansion attacks, which the stdlib XML parser does not guard against.
+    if b"<!DOCTYPE" in content.upper():
+        raise ValueError(f"Unexpected DOCTYPE in NHI GetCapabilities response: {url}")
+    root = XML(content)
     if root.tag.rsplit("}", 1)[-1] != f"{service.upper()}_Capabilities":
         raise ValueError(
             f"NHI {service.upper()} GetCapabilities failed at {url}: "

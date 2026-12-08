@@ -1,10 +1,15 @@
+import os
 import sys
-from pathlib import Path, PosixPath
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 from qgis.core import QgsMeshLayer, QgsProject
 from qgis.gui import QgsLayerTreeMapCanvasBridge, QgsMapCanvas
 from qgis.testing import unittest
 from qgis.utils import plugins
+
+from imodqgis.utils.pathing import get_configdir
 
 
 class TestCaseMesh(unittest.TestCase):
@@ -131,14 +136,44 @@ class TestUtilsConfigDir(unittest.TestCase):
         # Required call in order to import widgets
         imodplugin._import_all_submodules()
 
-    def test_get_configdir(self):
-        from imodqgis.utils.pathing import get_configdir
+        # Use a temporary directory so the real home/APPDATA is never touched
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp_path = Path(self._tmp.name)
 
-        configdir = get_configdir()
+    def test_get_configdir_linux(self):
+        with (
+            patch("platform.system", return_value="Linux"),
+            patch.dict(os.environ, {"HOME": str(self.tmp_path)}),
+        ):
+            configdir = get_configdir()
 
-        # We are testing on Linux
-        self.assertEqual(type(configdir), PosixPath)
-        self.assertEqual(configdir.stem, ".imod-qgis")
+        self.assertIsInstance(configdir, Path)
+        self.assertEqual(configdir, self.tmp_path / ".imod-qgis")
+        self.assertEqual(configdir.name, ".imod-qgis")
+        self.assertTrue(configdir.is_dir())
+
+    def test_get_configdir_macos(self):
+        with (
+            patch("platform.system", return_value="Darwin"),
+            patch.dict(os.environ, {"HOME": str(self.tmp_path)}),
+        ):
+            configdir = get_configdir()
+
+        self.assertEqual(configdir, self.tmp_path / ".imod-qgis")
+        self.assertTrue(configdir.is_dir())
+
+    def test_get_configdir_windows(self):
+        with (
+            patch("platform.system", return_value="Windows"),
+            patch.dict(os.environ, {"APPDATA": str(self.tmp_path)}),
+        ):
+            configdir = get_configdir()
+
+        self.assertIsInstance(configdir, Path)
+        self.assertEqual(configdir, self.tmp_path / "imod-qgis")
+        self.assertEqual(configdir.name, "imod-qgis")
+        self.assertTrue(configdir.is_dir())
 
 
 def run_all():

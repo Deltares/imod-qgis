@@ -213,7 +213,6 @@ from .widgets.PathButton import *
 from .widgets.PlotWidget import *
 from .widgets.ProgressDialog import *
 from .widgets.RawImageWidget import *
-from .widgets.RemoteGraphicsView import RemoteGraphicsView
 from .widgets.ScatterPlotWidget import *
 from .widgets.SpinBox import *
 from .widgets.TableWidget import *
@@ -343,44 +342,6 @@ def image(*args, **kargs):
     w.show()
     return w
 show = image  ## for backward compatibility
-
-
-def dbg(*args, **kwds):
-    """
-    Create a console window and begin watching for exceptions.
-
-    All arguments are passed to :func:`ConsoleWidget.__init__() <pyqtgraph.console.ConsoleWidget.__init__>`.
-    """
-    mkQApp()
-    from . import console
-    c = console.ConsoleWidget(*args, **kwds)
-    c.catchAllExceptions()
-    c.show()
-    global consoles
-    try:
-        consoles.append(c)
-    except NameError:
-        consoles = [c]
-    return c
-
-
-def stack(*args, **kwds):
-    """
-    Create a console window and show the current stack trace.
-
-    All arguments are passed to :func:`ConsoleWidget.__init__() <pyqtgraph.console.ConsoleWidget.__init__>`.
-    """
-    mkQApp()
-    from . import console
-    c = console.ConsoleWidget(*args, **kwds)
-    c.setStack()
-    c.show()
-    global consoles
-    try:
-        consoles.append(c)
-    except NameError:
-        consoles = [c]
-    return c
 
 
 def setPalette(app, style):

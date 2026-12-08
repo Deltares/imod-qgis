@@ -48,3 +48,24 @@ Packaging
 ``pixi run package`` creates ``imodqgis.zip`` from the current ``imodqgis``
 folder, which can be installed in QGIS via *Plugins > Manage and Install
 Plugins > Install from ZIP*.
+
+Updating vendored pyqtgraph
+===========================
+
+pyqtgraph is bundled in ``imodqgis/dependencies/pyqtgraph_<version>``, because
+installing dependencies in QGIS is unreliable. The plugins.qgis.org security
+scan *blocks* plugin versions containing ``eval``, ``exec``, ``pickle`` or
+``shell=True`` (bandit rules B102, B301, B307, B602, ...), so when updating:
+
+* Copy the ``pyqtgraph`` package folder from the upstream release, without
+  ``examples/``.
+* Copy ``util/colorama/`` from the previous version and import it relatively in
+  ``util/cprint.py`` (upstream imports a top-level ``colorama``, which QGIS
+  does not ship).
+* Remove the packages the plugin does not use and that trigger blocking rules:
+  ``console/``, ``flowchart/``, ``multiprocess/``, ``opengl/``,
+  ``configfile.py`` and ``widgets/RemoteGraphicsView.py``. Remove their imports
+  in ``__init__.py`` (``RemoteGraphicsView``, ``dbg`` and ``stack``), and replace
+  the PySide-only ``_loadUiType`` in ``Qt/__init__.py`` by a stub.
+* Run ``pixi exec bandit -r imodqgis -t B102,B301,B307,B602,B604,B605`` and
+  ``detect-secrets scan imodqgis`` and make sure nothing is reported.
