@@ -2,50 +2,72 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 import json
-import os
-import platform
 import urllib.request
-from pathlib import Path
 from typing import Dict, List
+from urllib.parse import urlencode
 from xml.etree import cElementTree as ElementTree
 
+from imodqgis.utils.pathing import get_configdir
+
+SERVICE_URL = "https://qgis.nhi.fourdigits.nl/ows/?MAP=/projects/NHI/NHI_v1.8.qgs"
+CACHE_FILENAME = "nhi-data-providers-fourdigits.json"
 PROVIDERS = [
-    ("https://geoserver.data.nhi.nu/geoserver/ows", "wcs", "2.0.1"),
-    ("https://geoserver.data.nhi.nu/geoserver/ows", "wfs", "2.0.0"),
-    ("https://geoserver.data.nhi.nu/geoserver/ows", "wms", "1.3.0"),
-    ("https://modeldata-nhi-data.deltares.nl/geoserver/ows", "wcs", "2.0.1"),
-    ("https://modeldata-nhi-data.deltares.nl/geoserver/ows", "wms", "1.3.0"),
+    (SERVICE_URL, "wcs", "1.0.0"),
+    (SERVICE_URL, "wfs", "1.1.0"),
+    (SERVICE_URL, "wms", "1.3.0"),
 ]
 NAMESPACES = {
     "wcs": "http://www.opengis.net/wcs/2.0",
+    "wcs1": "http://www.opengis.net/wcs",
     "ows": "http://www.opengis.net/ows/2.0",
     "wfs": "http://www.opengis.net/wfs/2.0",
+    "wfs1": "http://www.opengis.net/wfs",
     "wms": "http://www.opengis.net/wms",
 }
 
 
+def _get_capabilities(url: str, service: str, version: str) -> ElementTree.Element:
+    query = urlencode(
+        {"service": service.upper(), "version": version, "request": "GetCapabilities"}
+    )
+    separator = "&" if "?" in url else "?"
+    with urllib.request.urlopen(f"{url}{separator}{query}", timeout=30) as response:
+        root = ElementTree.XML(response.read())
+    if root.tag.rsplit("}", 1)[-1] != f"{service.upper()}_Capabilities":
+        raise ValueError(
+            f"NHI {service.upper()} GetCapabilities failed at {url}: "
+            f"{' '.join(root.itertext()).strip()}"
+        )
+    return root
+
+
 def wcs_metadata(url: str, version: str) -> List[Dict]:
-    response = urllib.request.urlopen(
-        f"{url}?service=WCS&version={version}&request=GetCapabilities"
-    ).read()
-    root = ElementTree.XML(response)
-    # Read WCS capabilities
-    # Whole boatload of CRS supported;
-    # Just defaulting to ESPG:28992 for now
-    # Also will default to format=GeoTIFF; to fetch formats:
-    # formats = [item.text for item in root.find("wcs:ServiceMetadata", NAMESPACES)]
-    contents_xml = root.find("wcs:Contents", NAMESPACES)
+    root = _get_capabilities(url, "wcs", version)
+    version = root.get("version", version)
+    if version.startswith("1."):
+        contents_xml = root.find("wcs1:ContentMetadata", NAMESPACES)
+        title_tag = "wcs1:label"
+        abstract_tag = "wcs1:description"
+        identifier_tag = "wcs1:name"
+    else:
+        contents_xml = root.find("wcs:Contents", NAMESPACES)
+        title_tag = "ows:Title"
+        abstract_tag = "ows:Abstract"
+        identifier_tag = "wcs:CoverageId"
+    if contents_xml is None:
+        raise ValueError(f"No WCS coverage metadata found at {url}")
     metadata = []
     for layer_xml in contents_xml:
+        identifier = layer_xml.findtext(identifier_tag, "", NAMESPACES)
+        if not version.startswith("1."):
+            identifier = identifier.replace("__", ":")
         d = {
-            "abstract": layer_xml.findtext("ows:Abstract", "", NAMESPACES),
+            "abstract": layer_xml.findtext(abstract_tag, "", NAMESPACES),
             "crs": "EPSG:28992",
             "format": "GeoTIFF",
-            "identifier": layer_xml.findtext("wcs:CoverageId", "", NAMESPACES).replace(
-                "__", ":"
-            ),
+            "identifier": identifier,
             "service": "wcs",
-            "title": layer_xml.findtext("ows:Title", "", NAMESPACES),
+            "title": layer_xml.findtext(title_tag, "", NAMESPACES),
             "url": url,
             "version": version,
         }
@@ -54,18 +76,23 @@ def wcs_metadata(url: str, version: str) -> List[Dict]:
 
 
 def wfs_metadata(url: str, version: str) -> List[Dict]:
-    response = urllib.request.urlopen(
-        f"{url}?service=wfs&version={version}&request=GetCapabilities"
-    ).read()
-    root = ElementTree.XML(response)
+    root = _get_capabilities(url, "wfs", version)
+    version = root.get("version", version)
+    prefix = "wfs1" if version.startswith("1.") else "wfs"
+    crs_tag = "DefaultSRS" if version.startswith("1.") else "DefaultCRS"
+    feature_types = root.find(f"{prefix}:FeatureTypeList", NAMESPACES)
+    if feature_types is None:
+        raise ValueError(f"No WFS feature metadata found at {url}")
     metadata = []
-    for xml_layer in root.find("wfs:FeatureTypeList", NAMESPACES):
-        crs = xml_layer.findtext("wfs:DefaultCRS", "", NAMESPACES).split("::")[1]
+    for xml_layer in feature_types.findall(f"{prefix}:FeatureType", NAMESPACES):
+        crs = xml_layer.findtext(f"{prefix}:{crs_tag}", "", NAMESPACES)
+        if not crs:
+            raise ValueError(f"No WFS coordinate reference system found at {url}")
         d = {
-            "abstract": xml_layer.findtext("wfs:Abstract", "", NAMESPACES),
-            "crs": f"EPSG:{crs}",
-            "title": xml_layer.findtext("wfs:Title", "", NAMESPACES),
-            "typename": xml_layer.findtext("wfs:Name", "", NAMESPACES),
+            "abstract": xml_layer.findtext(f"{prefix}:Abstract", "", NAMESPACES),
+            "crs": f"EPSG:{crs.rsplit(':', 1)[-1]}",
+            "title": xml_layer.findtext(f"{prefix}:Title", "", NAMESPACES),
+            "typename": xml_layer.findtext(f"{prefix}:Name", "", NAMESPACES),
             "service": "wfs",
             "url": url,
             "version": version,
@@ -75,28 +102,21 @@ def wfs_metadata(url: str, version: str) -> List[Dict]:
 
 
 def wms_metadata(url: str, version: str) -> List[Dict]:
-    response = urllib.request.urlopen(
-        f"{url}?service=wms&version={version}&request=GetCapabilities"
-    ).read()
-    root = ElementTree.XML(response)
+    root = _get_capabilities(url, "wms", version)
+    version = root.get("version", version)
     metadata = []
-    xml_layers = root.find("wms:Capability", NAMESPACES).find("wms:Layer", NAMESPACES)
-    for xml_layer in xml_layers.findall("wms:Layer", NAMESPACES):
-        style = xml_layer.find("wms:Style", NAMESPACES)
-        if style is not None:
-            imgformat = (
-                style.find("wms:LegendURL", NAMESPACES)
-                .find("wms:Format", NAMESPACES)
-                .text
-            )
-        else:
-            # This is the default that QGIS chooses, seems to work alright
-            imgformat = "image/png"
+    xml_layers = root.find("wms:Capability/wms:Layer", NAMESPACES)
+    if xml_layers is None:
+        raise ValueError(f"No WMS layer metadata found at {url}")
+    for xml_layer in xml_layers.findall(".//wms:Layer", NAMESPACES):
+        name = xml_layer.findtext("wms:Name", "", NAMESPACES)
+        if not name:
+            continue
         d = {
             "abstract": xml_layer.findtext("wms:Abstract", "", NAMESPACES),
             "crs": "EPSG:28992",
-            "format": imgformat,
-            "layers": xml_layer.findtext("wms:Name", "", NAMESPACES),
+            "format": "image/png",
+            "layers": name,
             "service": "wms",
             "styles": "",
             "title": xml_layer.findtext("wms:Title", "", NAMESPACES),
@@ -117,10 +137,5 @@ def fetch_metadata() -> None:
     for url, service, version in PROVIDERS:
         metadata.extend(functions[service](url, version))
 
-    if platform.system() == "Windows":
-        configdir = Path(os.environ["APPDATA"]) / "imod-qgis"
-    else:
-        configdir = Path(os.environ["HOME"]) / ".imod-qgis"
-
-    with open(configdir / "nhi-data-providers.json", "w") as f:
-        f.write(json.dumps(metadata))
+    with open(get_configdir() / CACHE_FILENAME, "w") as f:
+        json.dump(metadata, f)

@@ -38,8 +38,8 @@ from qgis.core import (
 from qgis.gui import QgsColorButton, QgsMapLayerComboBox
 
 from imodqgis.arrow import read_arrow
-from imodqgis.dependencies import pyqtgraph_0_12_3 as pg
-from imodqgis.dependencies.pyqtgraph_0_12_3.GraphicsScene.exportDialog import (
+from imodqgis.dependencies import pyqtgraph_0_14_0 as pg
+from imodqgis.dependencies.pyqtgraph_0_14_0.GraphicsScene.exportDialog import (
     ExportDialog,
 )
 from imodqgis.ipf import IpfType, read_associated_timeseries
@@ -612,7 +612,6 @@ class ImodTimeSeriesWidget(QWidget):
             df = pd.read_csv(
                 path,
                 parse_dates=[datetime_column],
-                infer_datetime_format=True,
                 index_col=id_column,
             )
 

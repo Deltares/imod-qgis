@@ -2,11 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 import json
-import os
-import platform
 import textwrap
-from pathlib import Path
 
+from qgis.core import QgsDataSourceUri
 from qgis.PyQt.QtCore import QSortFilterProxyModel, Qt
 from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import (
@@ -21,7 +19,8 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
 )
 
-from imodqgis.nhi_data.provider_metadata import fetch_metadata
+from imodqgis.nhi_data.provider_metadata import CACHE_FILENAME, fetch_metadata
+from imodqgis.utils.pathing import get_configdir
 
 
 class ImodNhiDataDialog(QDialog):
@@ -100,24 +99,27 @@ class ImodNhiDataDialog(QDialog):
 
         service = layer["service"]
         title = layer["title"]
-        if service == "wms":
-            uri = "crs={crs}&layers={layers}&styles={styles}&format={format}&url={url}".format(
-                **layer
+        if service in ("wms", "wcs"):
+            uri = QgsDataSourceUri()
+            keys = ["crs", "format", "url", "version"]
+            if service == "wms":
+                keys.extend(["layers", "styles"])
+            else:
+                keys.append("identifier")
+                uri.setParam("cache", "PreferCache")
+            for key in keys:
+                uri.setParam(key, layer[key])
+            self.iface.addRasterLayer(
+                bytes(uri.encodedUri()).decode("utf-8"), title, service
             )
-            self.iface.addRasterLayer(uri, title, service)
-        elif service == "wcs":
-            # https://docs.qgis.org/3.16/en/docs/pyqgis_developer_cookbook/loadlayer.html#raster-layers
-            # cache options: AlwaysCache, PreferCache, PreferNetwork, AlwaysNetwork
-            # AlwaysCache seems to result in an error?
-            uri = "cache=PreferCache&crs={crs}&format={format}&identifier={identifier}&url={url}".format(
-                **layer
-            )
-            self.iface.addRasterLayer(uri, title, service)
         elif service == "wfs":
-            uri = "pagingEnabled='true' restrictToRequestBBOX='1' srsname='{crs}' typename='{typename}' url='{url}' version='{version}' ".format(
-                **layer
-            )
-            self.iface.addVectorLayer(uri, title, service)
+            uri = QgsDataSourceUri()
+            for key in ("typename", "url", "version"):
+                uri.setParam(key, layer[key])
+            uri.setParam("srsname", layer["crs"])
+            uri.setParam("pagingEnabled", "true")
+            uri.setParam("restrictToRequestBBOX", "1")
+            self.iface.addVectorLayer(uri.uri(), title, "WFS")
         else:
             raise ValueError(
                 f"Invalid service. Should be one of [wms, wcs, wfs]. Got instead: {service}"
@@ -138,13 +140,8 @@ class ImodNhiDataDialog(QDialog):
         self.data_model.appendRow([service, layername, item_filter])
 
     def load_services(self):
-        if platform.system() == "Windows":
-            configdir = Path(os.environ["APPDATA"]) / "imod-qgis"
-        else:
-            configdir = Path(os.environ["HOME"]) / ".imod-qgis"
-        path = configdir / "nhi-data-providers.json"
+        path = get_configdir() / CACHE_FILENAME
         if not path.exists():
-            configdir.mkdir(parents=True, exist_ok=True)
             fetch_metadata()
 
         with open(path, "r") as f:
