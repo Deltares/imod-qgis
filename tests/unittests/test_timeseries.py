@@ -3,8 +3,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from qgis.PyQt.QtGui import QColor, QPainter, QPicture
 from qgis.core import QgsFeature, QgsMeshLayer, QgsPointXY, QgsProject, QgsVectorLayer
+from qgis.PyQt.QtGui import QColor, QPainter, QPicture
 from qgis.testing import unittest
 from qgis.utils import plugins
 
@@ -18,7 +18,7 @@ def get_axis_ticklabels(axis_item):
     taken care of in generateDrawSpecs().
     https://pyqtgraph.readthedocs.io/en/latest/_modules/pyqtgraph/graphicsItems/AxisItem.html
     """
-
+    axis_item.linkedView().prepareForPaint()
     picture = QPicture()
     painter = QPainter(picture)
     specs = axis_item.generateDrawSpecs(painter)

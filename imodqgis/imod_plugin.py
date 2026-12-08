@@ -9,7 +9,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction
 
-from imodqgis.dependencies import pyqtgraph_0_12_3 as pg
+from imodqgis.dependencies import pyqtgraph_0_14_0 as pg
 from imodqgis.widgets import ImodDockWidget
 
 # Set plot background color

@@ -36,7 +36,7 @@ time data.
 ## Dependencies 
 This plugin uses:
 
-* [PyQtGraph 12.2](https://www.pyqtgraph.org/) for graph visualization
+* [PyQtGraph 0.14.0](https://www.pyqtgraph.org/) for graph visualization
 * [pandas](https://pandas.pydata.org/) to read and process csv files
 
 PyQtGraph is a pure python package distributed with the plugin,
