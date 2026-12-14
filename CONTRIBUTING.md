@@ -84,4 +84,5 @@ scan *blocks* plugin versions containing ``eval``, ``exec``, ``pickle`` or
   in ``__init__.py`` (``RemoteGraphicsView``, ``dbg`` and ``stack``), and replace
   the PySide-only ``_loadUiType`` in ``Qt/__init__.py`` by a stub.
 * Run ``pixi exec bandit -r imodqgis -t B102,B301,B307,B602,B604,B605`` and
-  ``detect-secrets scan imodqgis`` and make sure nothing is reported.
+  ``pixi exec uv tool run detect-secrets scan imodqgis`` and make sure nothing
+  is reported (``"results": {}``).
