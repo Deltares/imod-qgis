@@ -27,20 +27,36 @@ The plugin supports QGIS 3 (Qt5) and QGIS 4 (Qt6). Use the ``qgis.PyQt``
 imports and fully scoped enums (e.g. ``Qt.AlignmentFlag.AlignLeft``) so the
 code runs on both.
 
-With [pixi](https://pixi.sh), the tests run against conda-forge QGIS:
+For fast local tests, [pixi](https://pixi.sh) runs pytest against conda-forge
+QGIS. The tests use pytest-qgis to create the QGIS application and a mocked
+QGIS interface:
 
 ```
 pixi run test               # QGIS 4
 pixi run -e qgis3 test      # QGIS 3
 ```
 
-CI runs the tests inside the official QGIS docker images, which you can also
-do locally (requires docker):
+CI also runs the complete pytest suite inside the official QGIS images. This
+starts the actual QGIS application with the plugin enabled and tests against
+its real interface. On a system with Docker and bash, run the same jobs with:
 
 ```
 pixi run test-docker-qgis3
 pixi run test-docker-qgis4
 ```
+
+On Windows, with Docker running Linux containers, run these commands from PowerShell
+in the repository root:
+
+```powershell
+docker run --rm --platform linux/amd64 --volume "${PWD}:/tests_directory" docker.io/qgis/qgis:3.44 bash /tests_directory/scripts/docker_run_tests.sh
+docker run --rm --platform linux/amd64 --volume "${PWD}:/tests_directory" docker.io/qgis/qgis:4.2 bash /tests_directory/scripts/docker_run_tests.sh
+```
+
+The first run downloads the image. Both container runs install the required
+system dependency, set up the plugin in a QGIS profile, and run QGIS under
+Xvfb. A nonzero pytest status, QGIS failure, missing result, or timeout fails
+the container run.
 
 Packaging
 =========
