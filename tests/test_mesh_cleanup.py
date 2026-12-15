@@ -1,12 +1,15 @@
+from __future__ import annotations
+
+import pytest
 from qgis.core import QgsProject
 
 
-def test_mesh_fixture_registers_layer(request):
+def test_mesh_fixture_registers_layer(request: pytest.FixtureRequest) -> None:
     project = QgsProject.instance()
     existing = set(project.mapLayers())
-    added = []
+    added: list[str] = []
 
-    def check_cleanup():
+    def check_cleanup() -> None:
         assert added
         assert set(project.mapLayers()) == existing
 

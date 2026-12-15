@@ -1,10 +1,15 @@
+from __future__ import annotations
+
 import io
 import json
+from pathlib import Path
+from typing import Any
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from qgis.core import QgsDataSourceUri
+from qgis.gui import QgisInterface
 from qgis.PyQt.QtCore import Qt
 
 from imodqgis.nhi_data import provider_metadata
@@ -53,8 +58,8 @@ RESPONSES = {"wcs": WCS, "wfs": WFS, "wms": WMS}
 
 
 @pytest.fixture
-def capabilities(monkeypatch):
-    def urlopen(url, **kwargs):
+def capabilities(monkeypatch: pytest.MonkeyPatch) -> None:
+    def urlopen(url: str, **kwargs: Any) -> io.BytesIO:
         query = parse_qs(urlsplit(url).query)
         assert query["MAP"] == ["/projects/NHI/NHI_v1.8.qgs"]
         assert query["request"] == ["GetCapabilities"]
@@ -64,7 +69,7 @@ def capabilities(monkeypatch):
     monkeypatch.setattr(provider_metadata.urllib.request, "urlopen", urlopen)
 
 
-def test_wcs_100_metadata(capabilities):
+def test_wcs_100_metadata(capabilities: None) -> None:
     layers = provider_metadata.wcs_metadata(SERVICE_URL, "1.0.0")
     assert layers == [{
         "abstract": "Groundwater level",
@@ -78,7 +83,7 @@ def test_wcs_100_metadata(capabilities):
     }]
 
 
-def test_wfs_110_metadata(capabilities):
+def test_wfs_110_metadata(capabilities: None) -> None:
     layers = provider_metadata.wfs_metadata(SERVICE_URL, "1.1.0")
     assert layers == [{
         "abstract": "Soil physical units",
@@ -91,7 +96,7 @@ def test_wfs_110_metadata(capabilities):
     }]
 
 
-def test_wcs_100_preserves_coverage_identifier(monkeypatch):
+def test_wcs_100_preserves_coverage_identifier(monkeypatch: pytest.MonkeyPatch) -> None:
     response = WCS.replace(b"IBRAHYM_GHG_1996-2011", b"model__top")
     monkeypatch.setattr(
         provider_metadata.urllib.request, "urlopen",
@@ -101,7 +106,7 @@ def test_wcs_100_preserves_coverage_identifier(monkeypatch):
     assert layers[0]["identifier"] == "model__top"
 
 
-def test_wms_nested_layers_without_legend(capabilities):
+def test_wms_nested_layers_without_legend(capabilities: None) -> None:
     layers = provider_metadata.wms_metadata(SERVICE_URL, "1.3.0")
     assert [layer["layers"] for layer in layers] == ["Models", "LHM_TOP_L1"]
     assert layers[1]["title"] == "Top layer 1"
@@ -138,9 +143,12 @@ def test_wms_nested_layers_without_legend(capabilities):
     ],
 )
 def test_version_2_metadata_and_urls_without_query(
-    monkeypatch, service, response, expected
-):
-    def urlopen(url, **kwargs):
+    monkeypatch: pytest.MonkeyPatch,
+    service: str,
+    response: bytes,
+    expected: dict[str, str],
+) -> None:
+    def urlopen(url: str, **kwargs: Any) -> io.BytesIO:
         query = parse_qs(urlsplit(url).query)
         assert query["service"] == [service.upper()]
         assert query["request"] == ["GetCapabilities"]
@@ -156,7 +164,9 @@ def test_version_2_metadata_and_urls_without_query(
 
 
 @pytest.mark.parametrize("service", ["wcs", "wfs", "wms"])
-def test_capabilities_service_error_is_explicit(monkeypatch, service):
+def test_capabilities_service_error_is_explicit(
+    monkeypatch: pytest.MonkeyPatch, service: str
+) -> None:
     response = b"""<ServiceExceptionReport>
         <ServiceException>Project unavailable</ServiceException>
     </ServiceExceptionReport>"""
@@ -169,8 +179,11 @@ def test_capabilities_service_error_is_explicit(monkeypatch, service):
 
 
 def test_old_cache_is_replaced_by_new_service_metadata(
-    capabilities, monkeypatch, tmp_path, qgis_iface
-):
+    capabilities: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    qgis_iface: QgisInterface,
+) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
     configdir = tmp_path / "imod-qgis"
@@ -207,7 +220,9 @@ def test_old_cache_is_replaced_by_new_service_metadata(
 
 
 @pytest.mark.parametrize("service", ["wms", "wcs", "wfs"])
-def test_add_layer_preserves_project_url(monkeypatch, service):
+def test_add_layer_preserves_project_url(
+    monkeypatch: pytest.MonkeyPatch, service: str
+) -> None:
     layer = {
         "service": service,
         "title": "NHI layer",

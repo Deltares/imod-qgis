@@ -699,7 +699,7 @@ class ImodTimeSeriesWidget(QWidget):
             color=color,
             width=WIDTH,
         )
-        symbol = "+" if self.marker_checkbox.checkState() else None
+        symbol = "+" if self.marker_checkbox.isChecked() else None
         curve = pg.PlotDataItem(
             x, y, pen=pen, clickable=True, symbol=symbol, symbolPen=pen
         )
@@ -750,7 +750,7 @@ class ImodTimeSeriesWidget(QWidget):
                 self.update_legend()
 
     def show_or_hide_markers(self):
-        symbol = "+" if self.marker_checkbox.checkState() else None
+        symbol = "+" if self.marker_checkbox.isChecked() else None
         for curve, pen in zip(self.curves, self.pens):
             curve.setSymbolPen(pen)
             curve.setSymbol(symbol)

@@ -1,4 +1,8 @@
+from __future__ import annotations
+
 import os
+from pathlib import Path
+from typing import Iterator, Tuple
 
 import pytest
 from qgis.core import (
@@ -6,12 +10,17 @@ from qgis.core import (
     QgsVectorLayer,
     QgsVectorLayerTemporalProperties,
 )
+from qgis.gui import QgsLayerTreeMapCanvasBridge, QgsMapCanvas
 
 from imodqgis.ipf.ipf_dialog import ImodIpfDialog, read_ipf, set_timeseries_windows
 
+IpfDialogResources = Tuple[ImodIpfDialog, QgsMapCanvas, QgsLayerTreeMapCanvasBridge]
+
 
 @pytest.fixture
-def ipf_dialog_resources(bridged_canvas, plugin_modules):
+def ipf_dialog_resources(
+    bridged_canvas: Tuple[QgsMapCanvas, QgsLayerTreeMapCanvasBridge],
+) -> Iterator[IpfDialogResources]:
     dialog = ImodIpfDialog()
     try:
         yield dialog, *bridged_canvas
@@ -19,13 +28,39 @@ def ipf_dialog_resources(bridged_canvas, plugin_modules):
         dialog.close()
 
 
+class TestCaseIpfQuotedHeader:
+    @pytest.fixture(autouse=True)
+    def ipf_data(
+        self, ipf_quoted_header_path: Path, ipf_dialog_resources: IpfDialogResources
+    ) -> None:
+        self.ipffile = ipf_quoted_header_path
+        self.dialog, self.canvas, self.bridge = ipf_dialog_resources
+
+    def test_add_ipfs(self) -> None:
+        self.dialog.line_edit.setText(str(self.ipffile))
+        self.dialog.add_ipfs()
+        self.bridge.setCanvasLayers()
+
+        assert len(self.canvas.layers()) == 1
+        layer = self.canvas.layers()[0]
+        assert layer.customProperty("ipf_type") == "BOREHOLE"
+        assert set(layer.customProperty("ipf_assoc_columns").split("␞")) == {
+            "m,NAP.1",
+            "mm,Sand median",
+            "-,Extra variable",
+            "-,Extra variable.1",
+        }
+
+
 class TestCaseIpfTimeseries:
     @pytest.fixture(autouse=True)
-    def ipf_data(self, ipf_timeseries_path, ipf_dialog_resources):
+    def ipf_data(
+        self, ipf_timeseries_path: Path, ipf_dialog_resources: IpfDialogResources
+    ) -> None:
         self.ipffile = ipf_timeseries_path
         self.dialog, self.canvas, self.bridge = ipf_dialog_resources
 
-    def test_add_ipfs(self):
+    def test_add_ipfs(self) -> None:
         self.dialog.line_edit.setText(str(self.ipffile))
         self.dialog.add_ipfs()
 
@@ -75,7 +110,7 @@ class TestCaseIpfTimeseries:
 
         # TODO Find out how to iterate over features, to test them and call the two qgsexpressions on them.
 
-    def test_read_ipfs(self):
+    def test_read_ipfs(self) -> None:
 
         layer = read_ipf(self.ipffile)
 
@@ -106,7 +141,7 @@ class TestCaseIpfTimeseries:
         assert temporal_properties.startField() == 'datetime_start'
         assert temporal_properties.mode() == QgsVectorLayerTemporalProperties.ModeFeatureDateTimeStartAndEndFromFields
 
-    def test_set_timeseries_windows(self):
+    def test_set_timeseries_windows(self) -> None:
 
         skip_lines = 6
 
@@ -142,11 +177,13 @@ class TestCaseIpfTimeseries:
 
 class TestCaseIpfBorehole:
     @pytest.fixture(autouse=True)
-    def ipf_data(self, ipf_borehole_path, ipf_dialog_resources):
+    def ipf_data(
+        self, ipf_borehole_path: Path, ipf_dialog_resources: IpfDialogResources
+    ) -> None:
         self.ipffile = ipf_borehole_path
         self.dialog, self.canvas, self.bridge = ipf_dialog_resources
 
-    def test_add_ipfs(self):
+    def test_add_ipfs(self) -> None:
         self.dialog.line_edit.setText(str(self.ipffile))
         self.dialog.add_ipfs()
 
@@ -191,7 +228,7 @@ class TestCaseIpfBorehole:
 
         # TODO Find out how to iterate over features, to test them
 
-    def test_read_ipfs(self):
+    def test_read_ipfs(self) -> None:
         layer = read_ipf(self.ipffile)
 
         assert type(layer) == QgsVectorLayer

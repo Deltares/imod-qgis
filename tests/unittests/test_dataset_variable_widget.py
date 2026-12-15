@@ -1,32 +1,32 @@
+from __future__ import annotations
+
 import pytest
 from qgis.PyQt.QtWidgets import QCheckBox
 
 from imodqgis.widgets import MultipleVariablesWidget, VariablesWidget
 
 
-@pytest.mark.usefixtures("plugin_modules")
 class TestVariablesWidget:
     @pytest.fixture(autouse=True)
-    def setup_widget(self):
-
+    def setup_widget(self) -> None:
         self.widget = VariablesWidget()
         self.names = ["var1", "var2", "var3"]
 
-    def test_set_dataset_variable(self):
+    def test_set_dataset_variable(self) -> None:
         self.widget.set_dataset_variable(self.names[0])
         text = self.widget.text()
         expected_text = "Variable: var1"
 
         assert text == expected_text
 
-    def test_set_dataset_variable_empty(self):
+    def test_set_dataset_variable_empty(self) -> None:
         self.widget.set_dataset_variable(None)
         text = self.widget.text()
         expected_text = "Variable: "
 
         assert text == expected_text
 
-    def test_menu_populate_actions(self):
+    def test_menu_populate_actions(self) -> None:
         self.widget.menu_datasets.populate_actions(self.names)
         actions = self.widget.menu_datasets.actions()
         names = [a.text() for a in actions]
@@ -34,7 +34,7 @@ class TestVariablesWidget:
         assert len(names) == 3
         assert names == self.names
 
-    def test_menu_check_first(self):
+    def test_menu_check_first(self) -> None:
         self.widget.menu_datasets.populate_actions(self.names)
         self.widget.menu_datasets.check_first()
 
@@ -46,7 +46,7 @@ class TestVariablesWidget:
         assert len(actions) == 3
         assert checkboxes_checked == expected_checkboxes_checked
 
-    def test_menu_trigger_action(self):
+    def test_menu_trigger_action(self) -> None:
         self.widget.menu_datasets.populate_actions(self.names)
 
         # Trigger second action
@@ -62,7 +62,7 @@ class TestVariablesWidget:
         assert len(actions) == 3
         assert checkboxes_checked == expected_checkboxes_checked
 
-    def test_menu_checkbox_exlusivity(self):
+    def test_menu_checkbox_exlusivity(self) -> None:
         # test if only one checkbox is checked after changing
         self.widget.menu_datasets.populate_actions(self.names)
 
@@ -80,15 +80,13 @@ class TestVariablesWidget:
         assert checkboxes_checked != [True, True, False]
 
 
-@pytest.mark.usefixtures("plugin_modules")
 class TestMultipleVariablesWidget:
     @pytest.fixture(autouse=True)
-    def setup_widget(self):
-
+    def setup_widget(self) -> None:
         self.widget = MultipleVariablesWidget()
         self.names = ["var1", "var2", "var3"]
 
-    def test_menu_populate_actions(self):
+    def test_menu_populate_actions(self) -> None:
         self.widget.menu_datasets.populate_actions(self.names)
 
         variables = self.widget.menu_datasets.variables
@@ -99,7 +97,7 @@ class TestMultipleVariablesWidget:
         assert variables == expected_variables
         assert len(checkboxes) == 3
 
-    def test_menu_add_checkbox(self):
+    def test_menu_add_checkbox(self) -> None:
         checkbox_name = "Test checkbox"
 
         checkbox = QCheckBox(checkbox_name)
@@ -108,7 +106,7 @@ class TestMultipleVariablesWidget:
 
         assert len(actions) == 1
 
-    def test_menu_on_check_all(self):
+    def test_menu_on_check_all(self) -> None:
         self.widget.menu_datasets.populate_actions(self.names)
         # This calls on_layer_changed
         self.widget.menu_datasets.check_all.setChecked(True)
@@ -119,7 +117,7 @@ class TestMultipleVariablesWidget:
 
         assert all(checkboxes_checked)
 
-    def test_checked_variables(self):
+    def test_checked_variables(self) -> None:
         self.widget.menu_datasets.populate_actions(self.names)
         self.widget.menu_datasets.check_first()
         checked_variables = self.widget.checked_variables()
@@ -127,7 +125,7 @@ class TestMultipleVariablesWidget:
         assert len(checked_variables) == 1
         assert checked_variables[0] == 'var1'
 
-    def test_menu_check_first(self):
+    def test_menu_check_first(self) -> None:
         self.widget.menu_datasets.populate_actions(self.names)
         self.widget.menu_datasets.check_first()
 
@@ -140,7 +138,7 @@ class TestMultipleVariablesWidget:
 
         assert checkboxes_checked == expected
 
-    def test_change_text(self):
+    def test_change_text(self) -> None:
         # Test for completeness' sake, because text is changed in Timeseries
         # plot.
         text = "Test text"

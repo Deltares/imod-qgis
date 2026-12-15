@@ -1,15 +1,23 @@
+from __future__ import annotations
+
+from typing import Any
+
 import numpy as np
 import pandas as pd
 import pytest
-from qgis.core import QgsFeature, QgsPointXY, QgsVectorLayer
+from qgis.core import QgsFeature, QgsMeshLayer, QgsPointXY, QgsVectorLayer
 from qgis.PyQt.QtGui import QColor, QHideEvent, QPainter, QPicture
 
-from imodqgis.timeseries.timeseries_widget import timeseries_x_data, timeseries_y_data
+from imodqgis.timeseries.timeseries_widget import (
+    ImodTimeSeriesWidget,
+    timeseries_x_data,
+    timeseries_y_data,
+)
 
 # TODO: Create TestTimeseriesIpf
 
 
-def get_axis_ticklabels(axis_item):
+def get_axis_ticklabels(axis_item: Any) -> list[str]:
     """
     Helper function to safely get axis ticklabels, as pyqtgraph does not provide
     one (only setTicklabels). tickStrings() requires extra arguments, which are
@@ -26,7 +34,9 @@ def get_axis_ticklabels(axis_item):
     return dateaxis_ticklabels
 
 
-def test_sync_table_data_reads_selected_timeseries(timeseries_widget):
+def test_sync_table_data_reads_selected_timeseries(
+    timeseries_widget: ImodTimeSeriesWidget,
+) -> None:
     widget = timeseries_widget
     widget.clear()
 
@@ -62,7 +72,9 @@ def test_sync_table_data_reads_selected_timeseries(timeseries_widget):
 
 class TestTimeseriesMesh:
     @pytest.fixture(autouse=True)
-    def setup_resources(self, timeseries_widget, mesh_layer):
+    def setup_resources(
+        self, timeseries_widget: ImodTimeSeriesWidget, mesh_layer: QgsMeshLayer
+    ) -> None:
         self.widget = timeseries_widget
         self.mesh = mesh_layer
         # datasetValue() requires cached mesh, so we have to call this method to
@@ -106,33 +118,33 @@ class TestTimeseriesMesh:
             "05",
         ]  # ticklabels on small window
 
-    def test_hide_stops_picking_and_clears_data(self):
+    def test_hide_stops_picking_and_clears_data(self) -> None:
         self.widget.hideEvent(QHideEvent())
         assert self.widget.dataframes == {}
         assert self.widget.point_picker.geometries == []
 
-    def test_timeseries_x_data(self):
+    def test_timeseries_x_data(self) -> None:
 
         times = timeseries_x_data(self.mesh, self.group_nr)
 
         assert len(times) == 5
         assert times.equals(self.expected_datetime_index)
 
-    def test_timeseries_y_data(self):
+    def test_timeseries_y_data(self) -> None:
 
         data = timeseries_y_data(self.mesh, self.point, self.group_nr, self.n_timesteps)
 
         assert len(data) == self.n_timesteps
         assert np.all(np.isclose(data, self.expected_y_data))
 
-    def test_load_mesh_data_empty(self):
+    def test_load_mesh_data_empty(self) -> None:
         self.widget.clear()  # Clear first
         self.widget.load_mesh_data(self.mesh)
 
         assert len(self.widget.dataframes) == 0
         assert self.widget.dataframes == {}
 
-    def test_load_mesh_data(self):
+    def test_load_mesh_data(self) -> None:
 
         # Clear and add point geometry again to test load_mesh_data in isolation
         self.widget.clear()
@@ -158,7 +170,7 @@ class TestTimeseriesMesh:
 
         assert data_match
 
-    def test_on_layer_changed(self):
+    def test_on_layer_changed(self) -> None:
         self.widget.layer_selection.setLayer(self.mesh)
 
         checkboxes = self.widget.multi_variable_selection.menu_datasets.checkboxes
@@ -172,7 +184,7 @@ class TestTimeseriesMesh:
         assert checkboxes_checked == expected_checkboxes_checked
         assert self.widget.variables_indexes['data'] == expected_variables_indexes
 
-    def test_visibility_widgets(self):
+    def test_visibility_widgets(self) -> None:
         # set layer to ensure on_layer_changed() is called
         self.widget.layer_selection.setLayer(self.mesh)
 
@@ -182,7 +194,7 @@ class TestTimeseriesMesh:
         assert self.widget.multi_variable_selection.isEnabled()
         assert self.widget.multi_variable_selection.text() == 'Layers: '
 
-    def test_set_variable_layernumbers(self):
+    def test_set_variable_layernumbers(self) -> None:
         self.widget.set_variable_layernumbers()
 
         layers = self.widget.multi_variable_selection.menu_datasets.variables
@@ -191,7 +203,7 @@ class TestTimeseriesMesh:
         assert len(layers) == 5
         assert layers == expected_layers
 
-    def test_draw_timeseries(self):
+    def test_draw_timeseries(self) -> None:
         dataframe = pd.DataFrame(
             index=self.expected_datetime_index, data=self.expected_y_data, columns=["1"]
         )
@@ -220,7 +232,31 @@ class TestTimeseriesMesh:
         assert y_data_matches
         assert correct_ticklabels
 
-    def test_draw_plot(self):
+    def test_draw_timeseries_markers_follow_checkbox(self) -> None:
+        series = pd.Series(self.expected_y_data, index=self.expected_datetime_index)
+        color = QColor(0, 0, 0, 255)
+
+        self.widget.marker_checkbox.setChecked(False)
+        self.widget.draw_timeseries(series, color)
+        assert self.widget.curves[-1].opts["symbol"] is None
+
+        self.widget.marker_checkbox.setChecked(True)
+        self.widget.draw_timeseries(series, color)
+        assert self.widget.curves[-1].opts["symbol"] == "+"
+
+    def test_toggle_markers_updates_existing_curves(self) -> None:
+        self.widget.marker_checkbox.setChecked(False)
+        self.widget.draw_plot()
+        assert len(self.widget.curves) > 0
+        assert all(curve.opts["symbol"] is None for curve in self.widget.curves)
+
+        self.widget.marker_checkbox.setChecked(True)
+        assert all(curve.opts["symbol"] == "+" for curve in self.widget.curves)
+
+        self.widget.marker_checkbox.setChecked(False)
+        assert all(curve.opts["symbol"] is None for curve in self.widget.curves)
+
+    def test_draw_plot(self) -> None:
         self.widget.draw_plot()
 
         x_data_matches = np.all(
@@ -242,13 +278,13 @@ class TestTimeseriesMesh:
         assert y_data_matches
         assert correct_ticklabels
 
-    def test_clear(self):
+    def test_clear(self) -> None:
         self.widget.clear()
 
         assert self.widget.dataframes == {}
         assert self.widget.point_picker.geometries == []
 
-    def test_clear_plot(self):
+    def test_clear_plot(self) -> None:
         # Draw plot first, then clear it to test if clear_plot works.
         self.widget.draw_plot()
         self.widget.clear_plot()

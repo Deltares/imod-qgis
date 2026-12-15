@@ -1,3 +1,6 @@
+import io
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -11,14 +14,74 @@ from imodqgis.ipf.reading import (
 )
 
 
+def test_read_associated_header_commas_in_quotes() -> None:
+    f = io.StringIO(
+        "2\n"
+        "4,2\n"
+        "'m,NAP',-9999.99\n"
+        '"-,Lithology",-999.99\n'
+        " '-,Extra variable',-9999.990\n"
+        " '-,Extra variable',-9999.990\n"
+        "1,2,3,4\n"
+    )
+    itype, nrow, usecols, colnames, na_values = read_associated_header(f)
+
+    assert itype == 2
+    assert nrow == 2
+    assert list(usecols) == [0, 1, 2, 3]
+    assert colnames == [
+        "m,NAP",
+        "-,Lithology",
+        "-,Extra variable",
+        "-,Extra variable.1",
+    ]
+    assert na_values["m,NAP"] == [-9999.99, "-"]
+    assert na_values["-,Lithology"] == [-999.99, "-"]
+
+
+class TestCaseIpfQuotedHeader:
+    """Associated file headers with commas in quotes and duplicate names."""
+
+    @pytest.fixture(autouse=True)
+    def ipf_data(self, ipf_quoted_header_path: Path) -> None:
+        self.ipffile = ipf_quoted_header_path
+        self.associated = sorted(self.ipffile.parent.glob("*.txt"))
+
+    def test_read_associated_header(self) -> None:
+        with open(self.associated[0]) as f:
+            itype, nrow, usecols, colnames, na_values = read_associated_header(f)
+
+        assert itype == 2
+        assert nrow == 2
+        assert list(usecols) == [0, 1, 2, 3, 4]
+        assert colnames == [
+            "m,NAP",
+            "m,NAP.1",
+            "mm,Sand median",
+            "-,Extra variable",
+            "-,Extra variable.1",
+        ]
+        assert na_values["m,NAP"] == [-9999.99, "-"]
+        assert na_values["-,Extra variable.1"] == [-9999.99, "-"]
+
+    def test_read_associated_borehole(self) -> None:
+        df = read_associated_borehole(self.associated[0])
+
+        assert df.shape == (2, 5)
+        assert list(df.columns)[:3] == ["m,NAP", "m,NAP.1", "mm,Sand median"]
+        assert np.all(np.isclose(df["m,NAP"], [22.5, 21.5]))
+        assert np.isnan(df["mm,Sand median"].iloc[0])
+        assert df["mm,Sand median"].iloc[1] == 150.0
+
+
 class TestCaseIpfBorehole:
     @pytest.fixture(autouse=True)
-    def ipf_data(self, ipf_borehole_path):
+    def ipf_data(self, ipf_borehole_path: Path) -> None:
         self.ipffile = ipf_borehole_path
         self.ipfdir = self.ipffile.parent
         self.associated = [txt.resolve() for txt in sorted(self.ipfdir.glob("*.txt"))]
 
-    def test_read_ipf_header(self):
+    def test_read_ipf_header(self) -> None:
         nrow, ncol, colnames, indexcol, ext = read_ipf_header(self.ipffile)
 
         assert nrow == 4
@@ -27,7 +90,7 @@ class TestCaseIpfBorehole:
         assert indexcol == 2
         assert ext == 'txt'
 
-    def test_read_ipf(self):
+    def test_read_ipf(self) -> None:
         df, ext = read_ipf(self.ipffile)
 
         expected_colnames = np.array(["x", "y", "indexcolumn"], dtype=object)
@@ -44,7 +107,7 @@ class TestCaseIpfBorehole:
         assert np.all(df['y'].to_numpy() == expected_y)
         assert np.all(df['indexcolumn'] == expected_indexcolum)
 
-    def test_read_associated_header(self):
+    def test_read_associated_header(self) -> None:
         with open(self.associated[0]) as f:
             itype, nrow, usecols, colnames, na_values = read_associated_header(f)
 
@@ -56,7 +119,7 @@ class TestCaseIpfBorehole:
         assert colnames == ['top', 'lithology']
         assert na_values == expected_nan
 
-    def test_read_associated_borehole(self):
+    def test_read_associated_borehole(self) -> None:
         df = read_associated_borehole(self.associated[0])
 
         expected_top_values = np.array([0.0, -100.0, -200.0, -300.0])
@@ -67,19 +130,19 @@ class TestCaseIpfBorehole:
         assert np.all(np.isclose(df['top'].to_numpy(), expected_top_values))
         assert np.all(df['lithology'].to_numpy() == expected_lithology)
 
-    def test_read_associated_timeseries(self):
+    def test_read_associated_timeseries(self) -> None:
         with pytest.raises(ValueError):
             read_associated_timeseries(self.associated[0])
 
 
 class TestCaseIpfTimeseries:
     @pytest.fixture(autouse=True)
-    def ipf_data(self, ipf_timeseries_path):
+    def ipf_data(self, ipf_timeseries_path: Path) -> None:
         self.ipffile = ipf_timeseries_path
         self.ipfdir = self.ipffile.parent
         self.associated = [txt.resolve() for txt in sorted(self.ipfdir.glob("*.txt"))]
 
-    def test_read_ipf_header(self):
+    def test_read_ipf_header(self) -> None:
         nrow, ncol, colnames, indexcol, ext = read_ipf_header(self.ipffile)
 
         assert nrow == 3
@@ -88,7 +151,7 @@ class TestCaseIpfTimeseries:
         assert indexcol == 2
         assert ext == 'txt'
 
-    def test_read_ipf(self):
+    def test_read_ipf(self) -> None:
         df, ext = read_ipf(self.ipffile)
 
         expected_colnames = np.array(["x", "y", "indexcolumn"], dtype=object)
@@ -105,7 +168,7 @@ class TestCaseIpfTimeseries:
         assert np.all(df['y'].to_numpy() == expected_y)
         assert np.all(df['indexcolumn'] == expected_indexcolum)
 
-    def test_read_associated_header(self):
+    def test_read_associated_header(self) -> None:
         with open(self.associated[0]) as f:
             itype, nrow, usecols, colnames, na_values = read_associated_header(f)
 
@@ -117,7 +180,7 @@ class TestCaseIpfTimeseries:
         assert colnames == ['time', 'head']
         assert na_values == expected_nan
 
-    def test_read_associated_timeseries(self):
+    def test_read_associated_timeseries(self) -> None:
 
         df = read_associated_timeseries(self.associated[0])
 
@@ -135,6 +198,6 @@ class TestCaseIpfTimeseries:
         assert df['head'].iloc[0] == -2.1
         assert df['head'].iloc[-1] == -1.25
 
-    def test_read_associated_borehole(self):
+    def test_read_associated_borehole(self) -> None:
         with pytest.raises(ValueError):
             read_associated_borehole(self.associated[0])

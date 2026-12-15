@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import Iterator
+
 import pytest
 from qgis.core import (
     QgsGeometry,
@@ -7,6 +11,7 @@ from qgis.core import (
     QgsPointXY,
 )
 from qgis.gui import (
+    QgsMapCanvas,
     QgsRubberBand,
     QgsVertexMarker,
 )
@@ -23,7 +28,7 @@ from imodqgis.widgets.maptools import (
 )
 
 
-def assert_geometries_equal(actual, expected):
+def assert_geometries_equal(actual: QgsGeometry, expected: QgsGeometry) -> None:
     assert actual.isNull() == expected.isNull()
     if not actual.isNull():
         assert actual.constGet().asWkt(14) == expected.constGet().asWkt(14)
@@ -31,11 +36,11 @@ def assert_geometries_equal(actual, expected):
 
 class TestPickGeometryTool:
     @pytest.fixture(autouse=True)
-    def setup_tool(self, map_canvas, plugin_modules):
+    def setup_tool(self, map_canvas: QgsMapCanvas) -> None:
         self.canvas = map_canvas
         self.tool = PickGeometryTool(self.canvas)
 
-    def test_canvasPressEvent(self):
+    def test_canvasPressEvent(self) -> None:
         viewport = self.canvas.viewport()
 
         signalspy = QSignalSpy(self.tool.picked)
@@ -71,7 +76,9 @@ class TestPickGeometryTool:
 
 class TestLineGeometryPickerWidget:
     @pytest.fixture(autouse=True)
-    def setup_widget(self, map_canvas, plugin_modules):
+    def setup_widget(
+        self, map_canvas: QgsMapCanvas
+    ) -> Iterator[None]:
         self.canvas = map_canvas
         self.widget = LineGeometryPickerWidget(self.canvas)
         self.tooltype = PickGeometryTool
@@ -85,7 +92,7 @@ class TestLineGeometryPickerWidget:
         # died on signal 11"
         self.widget.stop_picking()
 
-    def test_start_picking_map(self):
+    def test_start_picking_map(self) -> None:
         # Test if properly initialized
         assert self.widget.pick_mode == 0
 
@@ -95,13 +102,13 @@ class TestLineGeometryPickerWidget:
         # Test if mapTool set
         assert type(self.canvas.mapTool()) == self.tooltype
 
-    def test_stop_picking(self):
+    def test_stop_picking(self) -> None:
         self.widget.stop_picking()
 
         assert self.widget.pick_mode == 0
         assert type(self.canvas.mapTool()) == type(None)
 
-    def test_start_and_stop_picking(self):
+    def test_start_and_stop_picking(self) -> None:
         self.widget.start_picking_map()
 
         assert self.widget.pick_mode == 1
@@ -112,20 +119,20 @@ class TestLineGeometryPickerWidget:
         assert self.widget.pick_mode == 0
         assert type(self.canvas.mapTool()) == type(None)
 
-    def test_picker_clicked(self):
+    def test_picker_clicked(self) -> None:
         self.widget.picker_clicked()
 
         assert self.widget.pick_mode == 1
         assert type(self.canvas.mapTool()) == self.tooltype
 
-    def test_picker_clicked_was_active(self):
+    def test_picker_clicked_was_active(self) -> None:
         self.widget.start_picking_map()
         self.widget.picker_clicked()
 
         assert self.widget.pick_mode == 0
         assert type(self.canvas.mapTool()) == type(None)
 
-    def test_on_picked_one_point(self):
+    def test_on_picked_one_point(self) -> None:
         point = [QgsPointXY(200, -199)]
 
         assert len(self.signalspy) == 0
@@ -135,7 +142,7 @@ class TestLineGeometryPickerWidget:
         assert self.widget.geometries == []
         assert len(self.signalspy) == 1
 
-    def test_on_picked_two_points(self):
+    def test_on_picked_two_points(self) -> None:
         assert len(self.signalspy) == 0  # No signals emitted
 
         self.widget.on_picked(self.points, False)
@@ -143,7 +150,7 @@ class TestLineGeometryPickerWidget:
         assert_geometries_equal(self.widget.geometries[0], self.expected_geometry)
         assert len(self.signalspy) == 1  # Signal now emitted
 
-    def test_on_picked_finished(self):
+    def test_on_picked_finished(self) -> None:
         assert len(self.signalspy) == 0
 
         self.widget.on_picked(self.points, True)
@@ -152,7 +159,7 @@ class TestLineGeometryPickerWidget:
         assert len(self.signalspy) == 1
         assert self.widget.pick_mode == 0  # Picking should be stopped
 
-    def test_clear_geometries(self):
+    def test_clear_geometries(self) -> None:
         assert len(self.signalspy) == 0
 
         self.widget.on_picked(self.points, False)
@@ -164,7 +171,9 @@ class TestLineGeometryPickerWidget:
 
 class TestMultipleLineGeometryPickerWidget:
     @pytest.fixture(autouse=True)
-    def setup_widget(self, map_canvas, plugin_modules):
+    def setup_widget(
+        self, map_canvas: QgsMapCanvas
+    ) -> Iterator[None]:
         self.canvas = map_canvas
         self.widget = MultipleLineGeometryPickerWidget(self.canvas)
         self.tooltype = PickGeometryTool
@@ -180,7 +189,7 @@ class TestMultipleLineGeometryPickerWidget:
         # died on signal 11"
         self.widget.stop_picking()
 
-    def test_start_picking_map(self):
+    def test_start_picking_map(self) -> None:
         # Test if properly initialized
         assert self.widget.pick_mode == 0
 
@@ -190,13 +199,13 @@ class TestMultipleLineGeometryPickerWidget:
         # Test if mapTool set
         assert type(self.canvas.mapTool()) == self.tooltype
 
-    def test_stop_picking(self):
+    def test_stop_picking(self) -> None:
         self.widget.stop_picking()
 
         assert self.widget.pick_mode == 0
         assert type(self.canvas.mapTool()) == type(None)
 
-    def test_start_and_stop_picking(self):
+    def test_start_and_stop_picking(self) -> None:
         self.widget.start_picking_map()
 
         assert self.widget.pick_mode == 1
@@ -207,7 +216,7 @@ class TestMultipleLineGeometryPickerWidget:
         assert self.widget.pick_mode == 0
         assert type(self.canvas.mapTool()) == type(None)
 
-    def test_on_picked_one_point(self):
+    def test_on_picked_one_point(self) -> None:
         point = [QgsPointXY(200, -199)]
 
         self.widget.on_picked(point, False)
@@ -218,7 +227,7 @@ class TestMultipleLineGeometryPickerWidget:
         assert self.widget.rubber_bands == None
         assert self.widget.last_rubber_band == None
 
-    def test_on_picked_not_finished(self):
+    def test_on_picked_not_finished(self) -> None:
         self.widget.on_picked(self.points, False)
 
         assert self.widget.geometries == []
@@ -227,7 +236,7 @@ class TestMultipleLineGeometryPickerWidget:
         assert self.widget.rubber_bands == None
         assert type(self.widget.last_rubber_band) == QgsRubberBand
 
-    def test_on_picked_finished(self):
+    def test_on_picked_finished(self) -> None:
         self.widget.on_picked(self.points, True)
         self.widget.on_picked(self.points2, True)
 
@@ -239,7 +248,7 @@ class TestMultipleLineGeometryPickerWidget:
         assert type(self.widget.rubber_bands) == QgsRubberBand
         assert self.widget.last_rubber_band == None
 
-    def test_change_last_geometry(self):
+    def test_change_last_geometry(self) -> None:
         self.widget.last_geometry = self.expected_geometry
         self.widget.change_last_geometry()
 
@@ -248,7 +257,7 @@ class TestMultipleLineGeometryPickerWidget:
         assert self.widget.last_rubber_band.width() == 2
         assert self.widget.last_rubber_band.fillColor() == QColor(Qt.GlobalColor.red)
 
-    def test_draw_geometry_list(self):
+    def test_draw_geometry_list(self) -> None:
         self.widget.geometries = [self.expected_geometry, self.expected_geometry2]
         self.widget.draw_geometry_list()
 
@@ -265,7 +274,7 @@ class TestMultipleLineGeometryPickerWidget:
         assert self.widget.rubber_bands.width() == 2
         assert self.widget.rubber_bands.fillColor() == QColor(Qt.GlobalColor.red)
 
-    def test_clear_multilines(self):
+    def test_clear_multilines(self) -> None:
         self.widget.geometries = [self.expected_geometry, self.expected_geometry2]
         self.widget.draw_geometry_list()
         self.widget.clear_multi_lines()
@@ -273,7 +282,7 @@ class TestMultipleLineGeometryPickerWidget:
         assert self.widget.rubber_bands == None
         assert self.widget.geometries == []
 
-    def test_clear_last_line(self):
+    def test_clear_last_line(self) -> None:
         self.widget.last_geometry = self.expected_geometry
         self.widget.change_last_geometry()
         self.widget.clear_last_line()
@@ -281,7 +290,7 @@ class TestMultipleLineGeometryPickerWidget:
         assert self.widget.last_rubber_band == None
         assert self.widget.last_geometry == None
 
-    def test_clear_rubber_bands(self):
+    def test_clear_rubber_bands(self) -> None:
         self.widget.geometries = [self.expected_geometry, self.expected_geometry2]
         self.widget.draw_geometry_list()
         self.widget.last_geometry = self.expected_geometry
@@ -296,14 +305,14 @@ class TestMultipleLineGeometryPickerWidget:
 
 class TestPickPointGeometryTool:
     @pytest.fixture(autouse=True)
-    def setup_tool(self, map_canvas, plugin_modules):
+    def setup_tool(self, map_canvas: QgsMapCanvas) -> None:
         self.canvas = map_canvas
         self.tool = PickPointGeometryTool(self.canvas)
         self.signalspy = QSignalSpy(self.tool.picked)
 
         self.canvas.setMapTool(self.tool)
 
-    def test_canvasPressEvent(self):
+    def test_canvasPressEvent(self) -> None:
         viewport = self.canvas.viewport()
 
         # Source of this solution:
@@ -330,7 +339,7 @@ class TestPickPointGeometryTool:
 
         assert endpoint_is_end == [False, False, True]
 
-    def test_canvasPressEvent_modified(self):
+    def test_canvasPressEvent_modified(self) -> None:
         """Add CTRL modifier"""
         viewport = self.canvas.viewport()
 
@@ -377,7 +386,7 @@ class TestPickPointGeometryTool:
 
 class TestPointGeometryPickerWidget:
     @pytest.fixture(autouse=True)
-    def setup_widget(self, map_canvas, plugin_modules):
+    def setup_widget(self, map_canvas: QgsMapCanvas) -> None:
         self.canvas = map_canvas
 
         self.widget = PointGeometryPickerWidget(self.canvas)
@@ -388,7 +397,7 @@ class TestPointGeometryPickerWidget:
         self.point1 = QgsPointXY(200, -199)
         self.point2 = QgsPointXY(300, -299)
 
-    def test_start_picking_map(self):
+    def test_start_picking_map(self) -> None:
         # Test if properly initialized
         assert self.widget.pick_mode == 0
 
@@ -400,7 +409,7 @@ class TestPointGeometryPickerWidget:
 
         assert len(self.signalspy) == 1  # clear_geometries() called
 
-    def test_stop_picking(self):
+    def test_stop_picking(self) -> None:
         self.widget.stop_picking()
 
         assert self.widget.pick_mode == 0
@@ -408,7 +417,7 @@ class TestPointGeometryPickerWidget:
 
         assert len(self.signalspy) == 0  # No signals should be sent
 
-    def test_start_and_stop_picking(self):
+    def test_start_and_stop_picking(self) -> None:
         self.widget.start_picking_map()
 
         assert self.widget.pick_mode == 1
@@ -421,7 +430,7 @@ class TestPointGeometryPickerWidget:
 
         assert len(self.signalspy) == 1  # clear_geometries() called
 
-    def test_on_picked_clicked(self):
+    def test_on_picked_clicked(self) -> None:
         """No ctrl_click, not finished"""
         self.widget.start_picking_map()
         self.widget.on_picked([self.point1], True, False, False)
@@ -441,7 +450,7 @@ class TestPointGeometryPickerWidget:
 
         assert len(self.signalspy) == 3
 
-    def test_on_picked_ctrl_clicked(self):
+    def test_on_picked_ctrl_clicked(self) -> None:
         """ctrl_click, not finished"""
         self.widget.start_picking_map()
         self.widget.on_picked([self.point1], True, True, False)
@@ -461,7 +470,7 @@ class TestPointGeometryPickerWidget:
 
         assert len(self.signalspy) == 3
 
-    def test_on_picked_ctrl_clicked_finished(self):
+    def test_on_picked_ctrl_clicked_finished(self) -> None:
         """ctrl_click, finished"""
         self.widget.start_picking_map()
         self.widget.on_picked([self.point1], True, True, False)
@@ -481,7 +490,7 @@ class TestPointGeometryPickerWidget:
 
         assert len(self.signalspy) == 3
 
-    def test_on_picked_ctrl_clicked_then_clicked(self):
+    def test_on_picked_ctrl_clicked_then_clicked(self) -> None:
         """1st ctrl_click, 2nd not ctrl_click"""
         self.widget.start_picking_map()
         self.widget.on_picked([self.point1], True, True, False)
@@ -501,7 +510,7 @@ class TestPointGeometryPickerWidget:
 
         assert len(self.signalspy) == 3
 
-    def test_on_picked_mouse_move(self):
+    def test_on_picked_mouse_move(self) -> None:
         """1st ctrl_click, then just move mouse."""
         self.widget.start_picking_map()
         self.widget.on_picked([self.point1], True, True, False)
@@ -522,7 +531,7 @@ class TestPointGeometryPickerWidget:
 
         assert len(self.signalspy) == 3
 
-    def test_clear_geometries(self):
+    def test_clear_geometries(self) -> None:
         self.widget.on_picked([self.point1], True, True, False)
         self.widget.on_picked([self.point2], False, False, False)
         self.widget.clear_geometries()

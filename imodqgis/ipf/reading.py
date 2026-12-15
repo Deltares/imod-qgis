@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 import csv
-import io
 import pathlib
 from enum import IntEnum
-from typing import Any, List, TextIO, Tuple
+from typing import Any, Dict, List, TextIO, Tuple
 
 import numpy as np
 import pandas as pd
@@ -80,30 +79,47 @@ def read_associated_header(
         ncol = int(line.strip())
         itype = IpfType.TIMESERIES
 
-    # use pandas for csv parsing: stuff like commas within quotes
-    # Can't use pandas with the file handle directly, due to a pandas bug
-    lines = "".join([f.readline() for _ in range(ncol)])
-    metadata = pd.read_csv(
-        io.StringIO(lines),
-        header=None,
-        nrows=ncol,
-        skipinitialspace=True,
-    )
-
     # header description possibly includes nodata
-    usecols = np.arange(ncol)[pd.notna(metadata[0])]
-    metadata = metadata.iloc[usecols, :]
-    # Collect column names and nodata values
+    # Column names may contain commas within (single or double) quotes,
+    # e.g. 'm,NAP',-9999.99
     colnames = []
     na_values = {}
-    for colname, nodata in metadata.to_numpy():
+    usecols = []
+    for i in range(ncol):
+        fields = _split_header_line(f.readline())
+        if len(fields) == 0 or fields[0] == "":
+            continue
+        colname = _unique_name(fields[0], na_values)
+        nodata = _parse_nodata(fields[1]) if len(fields) > 1 else np.nan
+        usecols.append(i)
+        colnames.append(colname)
         na_values[colname] = [nodata, "-"]  # "-" seems common enough to ignore
-        if isinstance(colname, str):
-            colnames.append(colname.strip())
-        else:
-            colnames.append(colname)
 
-    return itype, nrow, usecols, colnames, na_values
+    return itype, nrow, np.array(usecols), colnames, na_values
+
+
+def _unique_name(name: str, existing: Dict[str, Any]) -> str:
+    # pandas does not allow duplicate column names
+    candidate = name
+    count = 0
+    while candidate in existing:
+        count += 1
+        candidate = f"{name}.{count}"
+    return candidate
+
+
+def _split_header_line(line: str) -> List[str]:
+    line = line.strip()
+    quotechar = "'" if line.startswith("'") else '"'
+    fields = next(csv.reader([line], quotechar=quotechar, skipinitialspace=True), [])
+    return [field.strip() for field in fields]
+
+
+def _parse_nodata(value: str) -> Any:
+    try:
+        return float(value)
+    except ValueError:
+        return value if value != "" else np.nan
 
 
 def read_associated_timeseries(path: str, **kwargs) -> pd.DataFrame:

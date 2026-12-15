@@ -6,26 +6,33 @@ tests expect the plugin to be loaded in ``qgis.utils.plugins``, as QGIS does
 when it starts. Inside QGIS, use its existing interface and plugin instead.
 """
 
+from __future__ import annotations
+
 from pathlib import Path
+from typing import TYPE_CHECKING, Iterator
 
 import pytest
 import qgis.utils
 from qgis.core import QgsMeshLayer, QgsProject
-from qgis.gui import QgsLayerTreeMapCanvasBridge, QgsMapCanvas
+from qgis.gui import QgisInterface, QgsLayerTreeMapCanvasBridge, QgsMapCanvas
 
 import imodqgis
+
+if TYPE_CHECKING:
+    from imodqgis.imod_plugin import ImodPlugin
+    from imodqgis.timeseries.timeseries_widget import ImodTimeSeriesWidget
 
 RUNNING_IN_QGIS = qgis.utils.iface is not None
 
 
 if RUNNING_IN_QGIS:
     @pytest.fixture(scope="session")
-    def qgis_iface():
+    def qgis_iface() -> QgisInterface:
         return qgis.utils.iface
 
 
 @pytest.fixture(autouse=True, scope="session")
-def imodqgis_plugin(qgis_iface):
+def imodqgis_plugin(qgis_iface: QgisInterface) -> Iterator[ImodPlugin]:
     if RUNNING_IN_QGIS:
         yield qgis.utils.plugins["imodqgis"]
         return
@@ -41,34 +48,40 @@ def imodqgis_plugin(qgis_iface):
     plugin = imodqgis.classFactory(qgis_iface)
     plugin.initGui()
     qgis.utils.plugins["imodqgis"] = plugin
+
     yield plugin
+
     main_window.close()
     del qgis.utils.plugins["imodqgis"]
 
 
-@pytest.fixture(scope="session")
-def plugin_modules(imodqgis_plugin):
+@pytest.fixture(scope="session", autouse=True)
+def plugin_modules(imodqgis_plugin: ImodPlugin) -> None:
     imodqgis_plugin._import_all_submodules()
-    return imodqgis_plugin
 
 
 @pytest.fixture(scope="session")
-def testdata_dir():
+def testdata_dir() -> Path:
     return Path(__file__).parent / "testdata"
 
 
 @pytest.fixture(scope="session")
-def ipf_borehole_path(testdata_dir):
+def ipf_borehole_path(testdata_dir: Path) -> Path:
     return (testdata_dir / "ipf-borehole" / "boreholes.ipf").resolve()
 
 
 @pytest.fixture(scope="session")
-def ipf_timeseries_path(testdata_dir):
+def ipf_timeseries_path(testdata_dir: Path) -> Path:
     return (testdata_dir / "ipf-timeseries" / "timeseries.ipf").resolve()
 
 
+@pytest.fixture(scope="session")
+def ipf_quoted_header_path(testdata_dir: Path) -> Path:
+    return (testdata_dir / "ipf-quoted-header" / "boreholes.ipf").resolve()
+
+
 @pytest.fixture
-def map_canvas():
+def map_canvas() -> Iterator[QgsMapCanvas]:
     canvas = QgsMapCanvas()
     try:
         yield canvas
@@ -80,7 +93,9 @@ def map_canvas():
 
 
 @pytest.fixture
-def bridged_canvas(map_canvas):
+def bridged_canvas(
+    map_canvas: QgsMapCanvas,
+) -> Iterator[tuple[QgsMapCanvas, QgsLayerTreeMapCanvasBridge]]:
     project = QgsProject.instance()
     original_layers = set(project.mapLayers())
     bridge = QgsLayerTreeMapCanvasBridge(project.layerTreeRoot(), map_canvas)
@@ -92,7 +107,7 @@ def bridged_canvas(map_canvas):
 
 
 @pytest.fixture
-def mesh_layer(testdata_dir):
+def mesh_layer(testdata_dir: Path) -> Iterator[QgsMeshLayer]:
     project = QgsProject.instance()
     layer = QgsMeshLayer(str(testdata_dir / "tri-time-test.nc"), "tri-time-test.nc", "mdal")
     assert layer.isValid()
@@ -104,9 +119,10 @@ def mesh_layer(testdata_dir):
 
 
 @pytest.fixture
-def timeseries_widget(imodqgis_plugin):
+def timeseries_widget(imodqgis_plugin: ImodPlugin) -> Iterator[ImodTimeSeriesWidget]:
     imodqgis_plugin.toggle_timeseries()
     dock = imodqgis_plugin.timeseries_widget
+    assert dock is not None
     try:
         yield dock.widget()
     finally:
