@@ -9,7 +9,7 @@ from imodqgis.widgets.pseudocolor_widget import ImodPseudoColorWidget
 
 
 @pytest.fixture
-def pseudocolor_widget(qgis_app: object) -> Iterator[ImodPseudoColorWidget]:
+def pseudocolor_widget() -> Iterator[ImodPseudoColorWidget]:
     widget = ImodPseudoColorWidget()
     widget.set_data(np.linspace(0.0, 10.0, 11))
     try:
