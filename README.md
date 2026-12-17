@@ -1,14 +1,17 @@
 # iMOD-QGIS plugin
-This plugin aids exploring 4D geospatial data and links to the iMOD 3D viewer.
+This plugin aids exploring 4D geospatial data.
 It is part of a larger software suite, named [iMOD Suite](https://deltares.github.io/iMOD-Documentation/index.html). 
 
 Primary components are:
 
 * Timeseries visualization
 * Cross-section visualization 
-* Connecting to the iMOD 3D viewer
 * Reading .IPF files
-* Connecting to the NHI Data portal
+* Connecting to the [NHI Data portal](https://qgis.nhi.fourdigits.nl/projects/NHI/)
+
+The **Add NHI Data** dialog lists WMS, WCS and WFS layers from the NHI
+QGIS Server hosted by Four Digits. Metadata cached from the retired GeoServer
+services is replaced automatically on first use.
 
 Mesh data can be used to store data with a time, z, y, 
 and x dimension. 

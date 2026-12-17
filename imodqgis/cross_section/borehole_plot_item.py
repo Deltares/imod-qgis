@@ -5,14 +5,14 @@ import numpy as np
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor
 
-from imodqgis.dependencies.pyqtgraph_0_12_3 import functions as fn
-from imodqgis.dependencies.pyqtgraph_0_12_3 import getConfigOption
+from imodqgis.dependencies.pyqtgraph_0_14_0 import functions as fn
+from imodqgis.dependencies.pyqtgraph_0_14_0 import getConfigOption
 
 # List of colormaps
-from imodqgis.dependencies.pyqtgraph_0_12_3.graphicsItems.GraphicsObject import (
+from imodqgis.dependencies.pyqtgraph_0_14_0.graphicsItems.GraphicsObject import (
     GraphicsObject,
 )
-from imodqgis.dependencies.pyqtgraph_0_12_3.Qt import QtCore, QtGui
+from imodqgis.dependencies.pyqtgraph_0_14_0.Qt import QtCore, QtGui
 
 
 class BoreholePlotItem(GraphicsObject):

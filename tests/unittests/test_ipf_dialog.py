@@ -1,51 +1,66 @@
-import os
-import sys
-from pathlib import Path
+from __future__ import annotations
 
+import os
+from pathlib import Path
+from typing import Iterator, Tuple
+
+import pytest
 from qgis.core import (
     QgsExpression,
-    QgsProject,
     QgsVectorLayer,
     QgsVectorLayerTemporalProperties,
 )
 from qgis.gui import QgsLayerTreeMapCanvasBridge, QgsMapCanvas
-from qgis.testing import unittest
-from qgis.utils import plugins
+
+from imodqgis.ipf.ipf_dialog import ImodIpfDialog, read_ipf, set_timeseries_windows
+
+IpfDialogResources = Tuple[ImodIpfDialog, QgsMapCanvas, QgsLayerTreeMapCanvasBridge]
 
 
-class TestCaseIpfTimeseries(unittest.TestCase):
-    def setUp(self):
-        imodplugin = plugins["imodqgis"]
-        # Required call in order to import widgets
-        imodplugin._import_all_submodules()
+@pytest.fixture
+def ipf_dialog_resources(
+    bridged_canvas: Tuple[QgsMapCanvas, QgsLayerTreeMapCanvasBridge],
+) -> Iterator[IpfDialogResources]:
+    dialog = ImodIpfDialog()
+    try:
+        yield dialog, *bridged_canvas
+    finally:
+        dialog.close()
 
-        from imodqgis.ipf.ipf_dialog import ImodIpfDialog
 
-        self.project = QgsProject.instance()
-        self.canvas = QgsMapCanvas()
-        # The bridge makes the link between QgsProject and QgsMapCanvas. So when
-        # a layer is added in the project, it is displayed in the map canvas.
-        # https://gis.stackexchange.com/a/340563
-        self.bridge = QgsLayerTreeMapCanvasBridge(
-            self.project.layerTreeRoot(), self.canvas
-        )
+class TestCaseIpfQuotedHeader:
+    @pytest.fixture(autouse=True)
+    def ipf_data(
+        self, ipf_quoted_header_path: Path, ipf_dialog_resources: IpfDialogResources
+    ) -> None:
+        self.ipffile = ipf_quoted_header_path
+        self.dialog, self.canvas, self.bridge = ipf_dialog_resources
 
-        script_dir = Path(__file__).parent
-        self.ipfdir = script_dir / ".." / "testdata" / "ipf-timeseries"
+    def test_add_ipfs(self) -> None:
+        self.dialog.line_edit.setText(str(self.ipffile))
+        self.dialog.add_ipfs()
+        self.bridge.setCanvasLayers()
 
-        self.ipffile = (self.ipfdir / "timeseries.ipf").resolve()
+        assert len(self.canvas.layers()) == 1
+        layer = self.canvas.layers()[0]
+        assert layer.customProperty("ipf_type") == "BOREHOLE"
+        assert set(layer.customProperty("ipf_assoc_columns").split("␞")) == {
+            "m,NAP.1",
+            "mm,Sand median",
+            "-,Extra variable",
+            "-,Extra variable.1",
+        }
 
-        self.dialog = ImodIpfDialog()
 
-    def tearDown(self):
-        # For some reason canvas is not cleaned up after tearDown,
-        # so we have to do it manually.
-        layers = self.canvas.layers()
-        if len(layers) > 0:
-            for layer in layers:
-                self.project.removeMapLayer(layer.id())
+class TestCaseIpfTimeseries:
+    @pytest.fixture(autouse=True)
+    def ipf_data(
+        self, ipf_timeseries_path: Path, ipf_dialog_resources: IpfDialogResources
+    ) -> None:
+        self.ipffile = ipf_timeseries_path
+        self.dialog, self.canvas, self.bridge = ipf_dialog_resources
 
-    def test_add_ipfs(self):
+    def test_add_ipfs(self) -> None:
         self.dialog.line_edit.setText(str(self.ipffile))
         self.dialog.add_ipfs()
 
@@ -55,9 +70,9 @@ class TestCaseIpfTimeseries(unittest.TestCase):
         layer = self.canvas.layers()[0]
 
         # Test if added to canvas
-        self.assertEqual(len(self.canvas.layers()), 1)
-        self.assertEqual(type(layer), QgsVectorLayer)
-        self.assertEqual(layer.name(), "timeseries")
+        assert len(self.canvas.layers()) == 1
+        assert type(layer) == QgsVectorLayer
+        assert layer.name() == 'timeseries'
 
         # Test if custom properties properly set
         custom_properties = layer.customProperties()
@@ -69,44 +84,38 @@ class TestCaseIpfTimeseries(unittest.TestCase):
             "ipf_type",
         ]
 
-        self.assertEqual(custom_properties.keys(), expected_keys)
-        self.assertEqual(custom_properties.value("ipf_assoc_columns"), "head")
-        self.assertEqual(custom_properties.value("ipf_assoc_ext"), "txt")
-        self.assertEqual(custom_properties.value("ipf_type"), "TIMESERIES")
+        assert custom_properties.keys() == expected_keys
+        assert custom_properties.value('ipf_assoc_columns') == 'head'
+        assert custom_properties.value('ipf_assoc_ext') == 'txt'
+        assert custom_properties.value('ipf_type') == 'TIMESERIES'
         path = custom_properties.value("ipf_path")
-        self.assertTrue(os.path.exists(path))
+        assert os.path.exists(path)
 
         # Test temporal properties
         temporal_properties = layer.temporalProperties()
-        self.assertTrue(temporal_properties.isActive())
-        self.assertEqual(temporal_properties.endField(), "datetime_end")
-        self.assertEqual(temporal_properties.startField(), "datetime_start")
-        self.assertEqual(
-            temporal_properties.mode(),
-            QgsVectorLayerTemporalProperties.ModeFeatureDateTimeStartAndEndFromFields,
-        )
+        assert temporal_properties.isActive()
+        assert temporal_properties.endField() == 'datetime_end'
+        assert temporal_properties.startField() == 'datetime_start'
+        assert temporal_properties.mode() == QgsVectorLayerTemporalProperties.ModeFeatureDateTimeStartAndEndFromFields
 
         # Test fields
         fields = layer.fields().toList()
         display_names = [f.displayName() for f in fields]
-        self.assertEqual(
-            display_names, ["x", "y", "id", "datetime_start", "datetime_end"]
-        )
-        self.assertFalse(fields[0].isDateOrTime())
-        self.assertFalse(fields[1].isDateOrTime())
-        self.assertFalse(fields[2].isDateOrTime())
-        self.assertTrue(fields[3].isDateOrTime())
-        self.assertTrue(fields[4].isDateOrTime())
+        assert display_names == ['x', 'y', 'id', 'datetime_start', 'datetime_end']
+        assert not fields[0].isDateOrTime()
+        assert not fields[1].isDateOrTime()
+        assert not fields[2].isDateOrTime()
+        assert fields[3].isDateOrTime()
+        assert fields[4].isDateOrTime()
 
         # TODO Find out how to iterate over features, to test them and call the two qgsexpressions on them.
 
-    def test_read_ipfs(self):
-        from imodqgis.ipf.ipf_dialog import read_ipf
+    def test_read_ipfs(self) -> None:
 
         layer = read_ipf(self.ipffile)
 
-        self.assertEqual(type(layer), QgsVectorLayer)
-        self.assertEqual(layer.name(), "timeseries")
+        assert type(layer) == QgsVectorLayer
+        assert layer.name() == 'timeseries'
 
         # Test if custom properties properly set
         custom_properties = layer.customProperties()
@@ -118,25 +127,21 @@ class TestCaseIpfTimeseries(unittest.TestCase):
             "ipf_type",
         ]
 
-        self.assertEqual(custom_properties.keys(), expected_keys)
-        self.assertEqual(custom_properties.value("ipf_assoc_columns"), "head")
-        self.assertEqual(custom_properties.value("ipf_assoc_ext"), "txt")
-        self.assertEqual(custom_properties.value("ipf_type"), "TIMESERIES")
+        assert custom_properties.keys() == expected_keys
+        assert custom_properties.value('ipf_assoc_columns') == 'head'
+        assert custom_properties.value('ipf_assoc_ext') == 'txt'
+        assert custom_properties.value('ipf_type') == 'TIMESERIES'
         path = custom_properties.value("ipf_path")
-        self.assertTrue(os.path.exists(path))
+        assert os.path.exists(path)
 
         # Test temporal properties
         temporal_properties = layer.temporalProperties()
-        self.assertTrue(temporal_properties.isActive())
-        self.assertEqual(temporal_properties.endField(), "datetime_end")
-        self.assertEqual(temporal_properties.startField(), "datetime_start")
-        self.assertEqual(
-            temporal_properties.mode(),
-            QgsVectorLayerTemporalProperties.ModeFeatureDateTimeStartAndEndFromFields,
-        )
+        assert temporal_properties.isActive()
+        assert temporal_properties.endField() == 'datetime_end'
+        assert temporal_properties.startField() == 'datetime_start'
+        assert temporal_properties.mode() == QgsVectorLayerTemporalProperties.ModeFeatureDateTimeStartAndEndFromFields
 
-    def test_set_timeseries_windows(self):
-        from imodqgis.ipf.ipf_dialog import set_timeseries_windows
+    def test_set_timeseries_windows(self) -> None:
 
         skip_lines = 6
 
@@ -164,49 +169,21 @@ class TestCaseIpfTimeseries(unittest.TestCase):
 
         # Test temporal properties
         temporal_properties = layer.temporalProperties()
-        self.assertTrue(temporal_properties.isActive())
-        self.assertEqual(temporal_properties.endField(), "datetime_end")
-        self.assertEqual(temporal_properties.startField(), "datetime_start")
-        self.assertEqual(
-            temporal_properties.mode(),
-            QgsVectorLayerTemporalProperties.ModeFeatureDateTimeStartAndEndFromFields,
-        )
+        assert temporal_properties.isActive()
+        assert temporal_properties.endField() == 'datetime_end'
+        assert temporal_properties.startField() == 'datetime_start'
+        assert temporal_properties.mode() == QgsVectorLayerTemporalProperties.ModeFeatureDateTimeStartAndEndFromFields
 
 
-class TestCaseIpfBorehole(unittest.TestCase):
-    def setUp(self):
-        imodplugin = plugins["imodqgis"]
-        # Required call in order to import widgets
-        imodplugin._import_all_submodules()
+class TestCaseIpfBorehole:
+    @pytest.fixture(autouse=True)
+    def ipf_data(
+        self, ipf_borehole_path: Path, ipf_dialog_resources: IpfDialogResources
+    ) -> None:
+        self.ipffile = ipf_borehole_path
+        self.dialog, self.canvas, self.bridge = ipf_dialog_resources
 
-        from imodqgis.ipf.ipf_dialog import ImodIpfDialog
-
-        self.project = QgsProject.instance()
-        self.canvas = QgsMapCanvas()
-        # The bridge makes the link between QgsProject and QgsMapCanvas. So when
-        # a layer is added in the project, it is displayed in the map canvas.
-        # https://gis.stackexchange.com/a/340563
-        self.bridge = QgsLayerTreeMapCanvasBridge(
-            self.project.layerTreeRoot(), self.canvas
-        )
-        self.bridge.setCanvasLayers()
-
-        script_dir = Path(__file__).parent
-        self.ipfdir = script_dir / ".." / "testdata" / "ipf-borehole"
-
-        self.ipffile = (self.ipfdir / "boreholes.ipf").resolve()
-
-        self.dialog = ImodIpfDialog()
-
-    def tearDown(self):
-        # For some reason canvas is not cleaned up after tearDown,
-        # so we have to do it manually.
-        layers = self.canvas.layers()
-        if len(layers) > 0:
-            for layer in layers:
-                self.project.removeMapLayer(layer.id())
-
-    def test_add_ipfs(self):
+    def test_add_ipfs(self) -> None:
         self.dialog.line_edit.setText(str(self.ipffile))
         self.dialog.add_ipfs()
 
@@ -216,9 +193,9 @@ class TestCaseIpfBorehole(unittest.TestCase):
         layer = self.canvas.layers()[0]
 
         # Test if added to canvas
-        self.assertEqual(len(self.canvas.layers()), 1)
-        self.assertEqual(type(layer), QgsVectorLayer)
-        self.assertEqual(layer.name(), "boreholes")
+        assert len(self.canvas.layers()) == 1
+        assert type(layer) == QgsVectorLayer
+        assert layer.name() == 'boreholes'
 
         # Test if custom properties properly set
         custom_properties = layer.customProperties()
@@ -230,34 +207,32 @@ class TestCaseIpfBorehole(unittest.TestCase):
             "ipf_type",
         ]
 
-        self.assertEqual(custom_properties.keys(), expected_keys)
-        self.assertEqual(custom_properties.value("ipf_assoc_columns"), "lithology")
-        self.assertEqual(custom_properties.value("ipf_assoc_ext"), "txt")
-        self.assertEqual(custom_properties.value("ipf_type"), "BOREHOLE")
+        assert custom_properties.keys() == expected_keys
+        assert custom_properties.value('ipf_assoc_columns') == 'lithology'
+        assert custom_properties.value('ipf_assoc_ext') == 'txt'
+        assert custom_properties.value('ipf_type') == 'BOREHOLE'
         path = custom_properties.value("ipf_path")
-        self.assertTrue(os.path.exists(path))
+        assert os.path.exists(path)
 
         # Test temporal properties
         temporal_properties = layer.temporalProperties()
-        self.assertFalse(temporal_properties.isActive())
+        assert not temporal_properties.isActive()
 
         # Test fields
         fields = layer.fields().toList()
         display_names = [f.displayName() for f in fields]
-        self.assertEqual(display_names, ["x", "y", "id"])
-        self.assertFalse(fields[0].isDateOrTime())
-        self.assertFalse(fields[1].isDateOrTime())
-        self.assertFalse(fields[2].isDateOrTime())
+        assert display_names == ['x', 'y', 'id']
+        assert not fields[0].isDateOrTime()
+        assert not fields[1].isDateOrTime()
+        assert not fields[2].isDateOrTime()
 
         # TODO Find out how to iterate over features, to test them
 
-    def test_read_ipfs(self):
-        from imodqgis.ipf.ipf_dialog import read_ipf
-
+    def test_read_ipfs(self) -> None:
         layer = read_ipf(self.ipffile)
 
-        self.assertEqual(type(layer), QgsVectorLayer)
-        self.assertEqual(layer.name(), "boreholes")
+        assert type(layer) == QgsVectorLayer
+        assert layer.name() == 'boreholes'
 
         # Test if custom properties properly set
         custom_properties = layer.customProperties()
@@ -269,23 +244,13 @@ class TestCaseIpfBorehole(unittest.TestCase):
             "ipf_type",
         ]
 
-        self.assertEqual(custom_properties.keys(), expected_keys)
-        self.assertEqual(custom_properties.value("ipf_assoc_columns"), "lithology")
-        self.assertEqual(custom_properties.value("ipf_assoc_ext"), "txt")
-        self.assertEqual(custom_properties.value("ipf_type"), "BOREHOLE")
+        assert custom_properties.keys() == expected_keys
+        assert custom_properties.value('ipf_assoc_columns') == 'lithology'
+        assert custom_properties.value('ipf_assoc_ext') == 'txt'
+        assert custom_properties.value('ipf_type') == 'BOREHOLE'
         path = custom_properties.value("ipf_path")
-        self.assertTrue(os.path.exists(path))
+        assert os.path.exists(path)
 
         # Test temporal properties
         temporal_properties = layer.temporalProperties()
-        self.assertFalse(temporal_properties.isActive())
-
-
-def run_all():
-    """
-    Default function that is called by the runner if nothing else is specified
-    """
-    suite = unittest.TestSuite()
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestCaseIpfBorehole))
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestCaseIpfTimeseries))
-    unittest.TextTestRunner(verbosity=3, stream=sys.stdout).run(suite)
+        assert not temporal_properties.isActive()

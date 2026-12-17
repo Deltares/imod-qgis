@@ -6,9 +6,6 @@ import pathlib
 from typing import Any, List, Tuple
 
 import numpy as np
-from qgis.PyQt.QtCore import pyqtSignal
-from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import QWidget
 from qgis import processing
 from qgis.core import (
     QgsDateTimeRange,
@@ -19,6 +16,9 @@ from qgis.core import (
     QgsRaster,
     QgsVectorLayer,
 )
+from qgis.PyQt.QtCore import pyqtSignal
+from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtWidgets import QWidget
 
 from imodqgis.cross_section.borehole_plot_item import BoreholePlotItem
 from imodqgis.cross_section.pcolormesh import PColorMeshItem
@@ -27,7 +27,7 @@ from imodqgis.cross_section.plot_util import (
     cross_section_y_data,
     project_points_to_section,
 )
-from imodqgis.dependencies import pyqtgraph_0_12_3 as pg
+from imodqgis.dependencies import pyqtgraph_0_14_0 as pg
 from imodqgis.gef import CptGefFile
 from imodqgis.ipf import read_associated_borehole
 from imodqgis.utils.layers import NO_LAYERS
@@ -76,7 +76,7 @@ class AbstractCrossSectionData(abc.ABC):
 
     def add_to_legend(self, legend):
         for color, name in zip(self.colors().values(), self.labels().values()):
-            item = pg.BarGraphItem(x=0, y=0, brush=color)
+            item = pg.BarGraphItem(x=0, y=0, width=1, height=1, brush=color)
             legend.addItem(item, name.replace("<", "&lt;").replace(">", "&gt;"))
 
     def set_color_data(self):

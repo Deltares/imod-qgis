@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Runs inside a qgis/qgis docker container (see test_docker.sh): installs the
-# plugin dependencies, enables the plugin in a QGIS profile, and runs every
-# test module in tests/unittests inside QGIS.
+# plugin dependencies, enables the plugin in a QGIS profile, and runs pytest
+# inside QGIS.
 set -euo pipefail
 
 echo "Installing plugin dependencies"
 apt-get update -qq
-# expect provides unbuffer, which qgis_testrunner.sh needs but the image lacks
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-    python3-pandas expect > /dev/null
+    python3-pandas > /dev/null
 
 echo "Setting up QGIS profile with the imodqgis plugin enabled"
 qgis_setup.sh imodqgis
@@ -23,20 +22,6 @@ if [ "${QGIS_MAJOR}" != "3" ]; then
         "${QGIS_DIR}/QGIS${QGIS_MAJOR}/profiles/default/QGIS/QGIS${QGIS_MAJOR}.ini"
 fi
 
-# qgis_testrunner.sh imports the test modules as unittests.<module>
-export PYTHONPATH="/tests_directory/tests:${PYTHONPATH:-}"
-cd /tests_directory/tests
-
-failed=()
-for test_file in unittests/test_*.py; do
-    module="unittests.$(basename "${test_file}" .py)"
-    if ! xvfb-run -a qgis_testrunner.sh "${module}"; then
-        failed+=("${module}")
-    fi
-done
-
-if [ ${#failed[@]} -ne 0 ]; then
-    echo "Failed test modules: ${failed[*]}"
-    exit 1
-fi
-echo "All test modules passed"
+export PYTHONPATH="/tests_directory:/tests_directory/tests:${PYTHONPATH:-}"
+cd /tests_directory
+python3 scripts/qgis_test_runner.py

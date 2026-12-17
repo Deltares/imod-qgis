@@ -319,5 +319,5 @@ class ImodPseudoColorWidget(QWidget):
             color_ramp_items.append(QgsColorRampShader.ColorRampItem(value, color))
         shader = QgsColorRampShader(0.0, 255.0, None, shader_type, shader_mode)
         shader.setColorRampItemList(color_ramp_items)
-        shader.setClip(self.clip_checkbox.checkState())
+        shader.setClip(self.clip_checkbox.isChecked())
         return shader

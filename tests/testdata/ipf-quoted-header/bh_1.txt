@@ -1,0 +1,8 @@
+1
+5,2
+'m,NAP',-9999.99
+'m,NAP',-9999.99
+'mm,Sand median',-9999.99
+ '-,Extra variable',-9999.990
+ '-,Extra variable',-9999.990
+10.00,5.00,200.0,'Z','BR'

@@ -33,8 +33,8 @@ from imodqgis.cross_section.cross_section_data import (
     MeshLineData,
     RasterLineData,
 )
-from imodqgis.dependencies import pyqtgraph_0_12_3 as pg
-from imodqgis.dependencies.pyqtgraph_0_12_3.GraphicsScene.exportDialog import (
+from imodqgis.dependencies import pyqtgraph_0_14_0 as pg
+from imodqgis.dependencies.pyqtgraph_0_14_0.GraphicsScene.exportDialog import (
     ExportDialog,
 )
 from imodqgis.gef import GefType

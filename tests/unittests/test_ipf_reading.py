@@ -1,193 +1,203 @@
-import sys
+import io
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from qgis.core import QgsProject
-from qgis.gui import QgsLayerTreeMapCanvasBridge, QgsMapCanvas
-from qgis.testing import unittest
-from qgis.utils import plugins
+import pytest
+
+from imodqgis.ipf.reading import (
+    read_associated_borehole,
+    read_associated_header,
+    read_associated_timeseries,
+    read_ipf,
+    read_ipf_header,
+)
 
 
-class TestCaseIpfBorehole(unittest.TestCase):
-    def setUp(self):
-        imodplugin = plugins["imodqgis"]
-        # Required call in order to import widgets
-        imodplugin._import_all_submodules()
+def test_read_associated_header_commas_in_quotes() -> None:
+    f = io.StringIO(
+        "2\n"
+        "4,2\n"
+        "'m,NAP',-9999.99\n"
+        '"-,Lithology",-999.99\n'
+        " '-,Extra variable',-9999.990\n"
+        " '-,Extra variable',-9999.990\n"
+        "1,2,3,4\n"
+    )
+    itype, nrow, usecols, colnames, na_values = read_associated_header(f)
 
-        self.project = QgsProject.instance()
-        self.canvas = QgsMapCanvas()
-        # The bridge makes the link between QgsProject and QgsMapCanvas. So when
-        # a layer is added in the project, it is displayed in the map canvas.
-        # https://gis.stackexchange.com/a/340563
-        bridge = QgsLayerTreeMapCanvasBridge(self.project.layerTreeRoot(), self.canvas)
-        assert bridge is not None  # TODO
+    assert itype == 2
+    assert nrow == 2
+    assert list(usecols) == [0, 1, 2, 3]
+    assert colnames == [
+        "m,NAP",
+        "-,Lithology",
+        "-,Extra variable",
+        "-,Extra variable.1",
+    ]
+    assert na_values["m,NAP"] == [-9999.99, "-"]
+    assert na_values["-,Lithology"] == [-999.99, "-"]
 
-        script_dir = Path(__file__).parent
-        self.ipfdir = script_dir / ".." / "testdata" / "ipf-borehole"
 
-        self.ipffile = (self.ipfdir / "boreholes.ipf").resolve()
+class TestCaseIpfQuotedHeader:
+    """Associated file headers with commas in quotes and duplicate names."""
+
+    @pytest.fixture(autouse=True)
+    def ipf_data(self, ipf_quoted_header_path: Path) -> None:
+        self.ipffile = ipf_quoted_header_path
+        self.associated = sorted(self.ipffile.parent.glob("*.txt"))
+
+    def test_read_associated_header(self) -> None:
+        with open(self.associated[0]) as f:
+            itype, nrow, usecols, colnames, na_values = read_associated_header(f)
+
+        assert itype == 2
+        assert nrow == 2
+        assert list(usecols) == [0, 1, 2, 3, 4]
+        assert colnames == [
+            "m,NAP",
+            "m,NAP.1",
+            "mm,Sand median",
+            "-,Extra variable",
+            "-,Extra variable.1",
+        ]
+        assert na_values["m,NAP"] == [-9999.99, "-"]
+        assert na_values["-,Extra variable.1"] == [-9999.99, "-"]
+
+    def test_read_associated_borehole(self) -> None:
+        df = read_associated_borehole(self.associated[0])
+
+        assert df.shape == (2, 5)
+        assert list(df.columns)[:3] == ["m,NAP", "m,NAP.1", "mm,Sand median"]
+        assert np.all(np.isclose(df["m,NAP"], [22.5, 21.5]))
+        assert np.isnan(df["mm,Sand median"].iloc[0])
+        assert df["mm,Sand median"].iloc[1] == 150.0
+
+
+class TestCaseIpfBorehole:
+    @pytest.fixture(autouse=True)
+    def ipf_data(self, ipf_borehole_path: Path) -> None:
+        self.ipffile = ipf_borehole_path
+        self.ipfdir = self.ipffile.parent
         self.associated = [txt.resolve() for txt in sorted(self.ipfdir.glob("*.txt"))]
 
-    def test_read_ipf_header(self):
-        from imodqgis.ipf.reading import read_ipf_header
-
+    def test_read_ipf_header(self) -> None:
         nrow, ncol, colnames, indexcol, ext = read_ipf_header(self.ipffile)
 
-        self.assertEqual(nrow, 4)
-        self.assertEqual(ncol, 3)
-        self.assertEqual(colnames, ["x", "y", "id"])
-        self.assertEqual(indexcol, 2)
-        self.assertEqual(ext, "txt")
+        assert nrow == 4
+        assert ncol == 3
+        assert colnames == ['x', 'y', 'id']
+        assert indexcol == 2
+        assert ext == 'txt'
 
-    def test_read_ipf(self):
-        from imodqgis.ipf.reading import read_ipf
-
+    def test_read_ipf(self) -> None:
         df, ext = read_ipf(self.ipffile)
 
         expected_colnames = np.array(["x", "y", "indexcolumn"], dtype=object)
 
-        self.assertEqual(type(df), pd.DataFrame)
-        self.assertTrue(np.all(df.columns.to_numpy() == expected_colnames))
-        self.assertEqual(ext, "txt")
+        assert type(df) == pd.DataFrame
+        assert np.all(df.columns.to_numpy() == expected_colnames)
+        assert ext == 'txt'
 
         expected_x = np.array([139354, 146343, 144914, 141419])
         expected_y = np.array([376437, 390891, 386603, 381043])
         expected_indexcolum = np.array(["id_0", "id_1", "id_2", "id_3"])
 
-        self.assertTrue(np.all(df["x"].to_numpy() == expected_x))
-        self.assertTrue(np.all(df["y"].to_numpy() == expected_y))
-        self.assertTrue(np.all(df["indexcolumn"] == expected_indexcolum))
+        assert np.all(df['x'].to_numpy() == expected_x)
+        assert np.all(df['y'].to_numpy() == expected_y)
+        assert np.all(df['indexcolumn'] == expected_indexcolum)
 
-    def test_read_associated_header(self):
-        from imodqgis.ipf.reading import read_associated_header
-
+    def test_read_associated_header(self) -> None:
         with open(self.associated[0]) as f:
             itype, nrow, usecols, colnames, na_values = read_associated_header(f)
 
         expected_nan = {"top": [1e20, "-"], "lithology": [1e20, "-"]}
 
-        self.assertEqual(itype, 2)
-        self.assertEqual(nrow, 4)
-        self.assertTrue(np.all(usecols == np.array([0, 1])))
-        self.assertEqual(colnames, ["top", "lithology"])
-        self.assertEqual(na_values, expected_nan)
+        assert itype == 2
+        assert nrow == 4
+        assert np.all(usecols == np.array([0, 1]))
+        assert colnames == ['top', 'lithology']
+        assert na_values == expected_nan
 
-    def test_read_associated_borehole(self):
-        from imodqgis.ipf.reading import read_associated_borehole
-
+    def test_read_associated_borehole(self) -> None:
         df = read_associated_borehole(self.associated[0])
 
         expected_top_values = np.array([0.0, -100.0, -200.0, -300.0])
         expected_lithology = np.array(["silt", "sandy loam", "clay", "silty clay"])
 
-        self.assertEqual(list(df.columns), ["top", "lithology"])
-        self.assertEqual(df.shape, (4, 2))
-        self.assertTrue(np.all(np.isclose(df["top"].to_numpy(), expected_top_values)))
-        self.assertTrue(np.all(df["lithology"].to_numpy() == expected_lithology))
+        assert list(df.columns) == ['top', 'lithology']
+        assert df.shape == (4, 2)
+        assert np.all(np.isclose(df['top'].to_numpy(), expected_top_values))
+        assert np.all(df['lithology'].to_numpy() == expected_lithology)
 
-    def test_read_associated_timeseries(self):
-        from imodqgis.ipf.reading import read_associated_timeseries
-
-        with self.assertRaises(ValueError):
+    def test_read_associated_timeseries(self) -> None:
+        with pytest.raises(ValueError):
             read_associated_timeseries(self.associated[0])
 
 
-class TestCaseIpfTimeseries(unittest.TestCase):
-    def setUp(self):
-        imodplugin = plugins["imodqgis"]
-        # Required call in order to import widgets
-        imodplugin._import_all_submodules()
-
-        self.project = QgsProject.instance()
-        self.canvas = QgsMapCanvas()
-        # The bridge makes the link between QgsProject and QgsMapCanvas. So when
-        # a layer is added in the project, it is displayed in the map canvas.
-        # https://gis.stackexchange.com/a/340563
-        bridge = QgsLayerTreeMapCanvasBridge(self.project.layerTreeRoot(), self.canvas)
-        assert bridge is not None  # TODO
-
-        script_dir = Path(__file__).parent
-        self.ipfdir = script_dir / ".." / "testdata" / "ipf-timeseries"
-
-        self.ipffile = (self.ipfdir / "timeseries.ipf").resolve()
+class TestCaseIpfTimeseries:
+    @pytest.fixture(autouse=True)
+    def ipf_data(self, ipf_timeseries_path: Path) -> None:
+        self.ipffile = ipf_timeseries_path
+        self.ipfdir = self.ipffile.parent
         self.associated = [txt.resolve() for txt in sorted(self.ipfdir.glob("*.txt"))]
 
-    def test_read_ipf_header(self):
-        from imodqgis.ipf.reading import read_ipf_header
-
+    def test_read_ipf_header(self) -> None:
         nrow, ncol, colnames, indexcol, ext = read_ipf_header(self.ipffile)
 
-        self.assertEqual(nrow, 3)
-        self.assertEqual(ncol, 3)
-        self.assertEqual(colnames, ["x", "y", "id"])
-        self.assertEqual(indexcol, 2)
-        self.assertEqual(ext, "txt")
+        assert nrow == 3
+        assert ncol == 3
+        assert colnames == ['x', 'y', 'id']
+        assert indexcol == 2
+        assert ext == 'txt'
 
-    def test_read_ipf(self):
-        from imodqgis.ipf.reading import read_ipf
-
+    def test_read_ipf(self) -> None:
         df, ext = read_ipf(self.ipffile)
 
         expected_colnames = np.array(["x", "y", "indexcolumn"], dtype=object)
 
-        self.assertEqual(type(df), pd.DataFrame)
-        self.assertTrue(np.all(df.columns.to_numpy() == expected_colnames))
-        self.assertEqual(ext, "txt")
+        assert type(df) == pd.DataFrame
+        assert np.all(df.columns.to_numpy() == expected_colnames)
+        assert ext == 'txt'
 
         expected_x = np.array([92530, 93100, 92840])
         expected_y = np.array([463930, 464580, 463680])
         expected_indexcolum = np.array(["B30F0059001", "B30F0217001", "B30F0222001"])
 
-        self.assertTrue(np.all(df["x"].to_numpy() == expected_x))
-        self.assertTrue(np.all(df["y"].to_numpy() == expected_y))
-        self.assertTrue(np.all(df["indexcolumn"] == expected_indexcolum))
+        assert np.all(df['x'].to_numpy() == expected_x)
+        assert np.all(df['y'].to_numpy() == expected_y)
+        assert np.all(df['indexcolumn'] == expected_indexcolum)
 
-    def test_read_associated_header(self):
-        from imodqgis.ipf.reading import read_associated_header
-
+    def test_read_associated_header(self) -> None:
         with open(self.associated[0]) as f:
             itype, nrow, usecols, colnames, na_values = read_associated_header(f)
 
         expected_nan = {"time": [1e20, "-"], "head": [1e20, "-"]}
 
-        self.assertEqual(itype, 1)
-        self.assertEqual(nrow, 95)
-        self.assertTrue(np.all(usecols == np.array([0, 1])))
-        self.assertEqual(colnames, ["time", "head"])
-        self.assertEqual(na_values, expected_nan)
+        assert itype == 1
+        assert nrow == 95
+        assert np.all(usecols == np.array([0, 1]))
+        assert colnames == ['time', 'head']
+        assert na_values == expected_nan
 
-    def test_read_associated_timeseries(self):
-        from imodqgis.ipf.reading import read_associated_timeseries
+    def test_read_associated_timeseries(self) -> None:
 
         df = read_associated_timeseries(self.associated[0])
 
-        self.assertEqual(list(df.columns), ["time", "head"])
-        self.assertEqual(df.shape, (95, 2))
-        self.assertEqual(type(df.index), pd.DatetimeIndex)
-        self.assertEqual(df.index.year[0], 1952)
-        self.assertEqual(df.index.year[-1], 1977)
+        assert list(df.columns) == ['time', 'head']
+        assert df.shape == (95, 2)
+        assert type(df.index) == pd.DatetimeIndex
+        assert df.index.year[0] == 1952
+        assert df.index.year[-1] == 1977
 
         # There is a column named "time", with time as strings, and the index is
         # called "time" as well.
-        self.assertEqual(df["time"].iloc[0], "19520814000000")
-        self.assertEqual(df["time"].iloc[-1], "19771214000000")
+        assert df['time'].iloc[0] == '19520814000000'
+        assert df['time'].iloc[-1] == '19771214000000'
 
-        self.assertEqual(df["head"].iloc[0], -2.1)
-        self.assertEqual(df["head"].iloc[-1], -1.25)
+        assert df['head'].iloc[0] == -2.1
+        assert df['head'].iloc[-1] == -1.25
 
-    def test_read_associated_borehole(self):
-        from imodqgis.ipf.reading import read_associated_borehole
-
-        with self.assertRaises(ValueError):
+    def test_read_associated_borehole(self) -> None:
+        with pytest.raises(ValueError):
             read_associated_borehole(self.associated[0])
-
-
-def run_all():
-    """
-    Default function that is called by the runner if nothing else is specified
-    """
-    suite = unittest.TestSuite()
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestCaseIpfBorehole))
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestCaseIpfTimeseries))
-    unittest.TextTestRunner(verbosity=3, stream=sys.stdout).run(suite)
