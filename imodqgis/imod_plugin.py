@@ -4,6 +4,7 @@
 # Import the code for the DockWidget
 from pathlib import Path
 
+from qgis import core
 from qgis.gui import QgsDockWidget
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon
@@ -27,6 +28,7 @@ class ImodPlugin:
         self.action_timeseries = None
         self.action_cross_section = None
         self.netcdf_manager = None
+        self.elevation_profile = None
         self.plugin_dir = Path(__file__).parent
         self.pluginIsActive = False
         self.toolbar = iface.addToolBar("iMOD")
@@ -60,6 +62,18 @@ class ImodPlugin:
         self.action_cross_section = self.add_action(
             "cross-section.svg", "Cross section", self.toggle_cross_section, True
         )
+        # Plugins can add to the QGIS elevation profile since QGIS 3.38
+        if hasattr(core, "QgsProfileSourceRegistry"):
+            from imodqgis.elevation_profile import ElevationProfileManager
+
+            self.elevation_profile = ElevationProfileManager(self.iface)
+            self.elevation_profile.start()
+            self.action_elevation_profile = self.add_action(
+                "elevation-profile.svg",
+                "Elevation profile with layers",
+                self.elevation_profile.open_profile,
+                True,
+            )
         # self.action_netcdf_manager = self.add_action(
         #    "iMOD.svg", "NetCDF Manager", self.toggle_netcdf_manager, False
         # )
@@ -142,5 +156,8 @@ class ImodPlugin:
         from imodqgis import cross_section, ipf, nhi_data, timeseries, utils, widgets  # noqa
 
     def unload(self):
+        if self.elevation_profile is not None:
+            self.elevation_profile.stop()
+            self.elevation_profile = None
         del self.toolbar
         # self.toolbar.deleteLater()
